@@ -1,6 +1,9 @@
-import { lazy, Suspense, useState, useCallback, useMemo } from "react";
-import { Star } from "lucide-react";
-import { usePlaceOrder } from "../../services/queries.ts";
+import { lazy, Suspense, useState, useCallback, useEffect, useMemo } from "react";
+import { Plus, RefreshCw, Star, X } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { queryKeys, usePlaceOrder } from "../../services/queries.ts";
+import { getAdapter, hasAdapter } from "../../adapter/registry.ts";
+import type { SymbolSearchHit } from "../../adapter/types.ts";
 import { formatNumber, cn } from "../../lib/utils.ts";
 import { toast } from "../../services/toast.ts";
 import { safeStorage } from "../../lib/safe-storage.ts";
@@ -52,6 +55,76 @@ function GenericWatchlistPanel({
 }: WatchlistPanelProps) {
   const [filter, setFilter] = useState("");
   const placeOrder = usePlaceOrder();
+  const qc = useQueryClient();
+  const source = hasAdapter() ? getAdapter().marketData : null;
+  const [search, setSearch] = useState<{ query: string; hits: SymbolSearchHit[] }>({
+    query: "",
+    hits: [],
+  });
+  const [busy, setBusy] = useState(false);
+  const query = filter.trim();
+  // Results only count for the text they were found for.
+  const hits = search.query === query && query ? search.hits : [];
+
+  // Sources that can search beyond their list (chartapp) are asked as the user types.
+  useEffect(() => {
+    if (!source?.searchSymbols || query.length === 0) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      source.searchSymbols!(query)
+        .then((found) => {
+          if (cancelled) return;
+          const fresh = found.filter((h) => !symbols.some((s) => s.name === h.symbol));
+          setSearch({ query, hits: fresh });
+        })
+        .catch(() => {
+          if (!cancelled) setSearch({ query, hits: [] });
+        });
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [query, source, symbols]);
+
+  const errorText = (err: unknown) => (err as { message?: string })?.message || "Failed";
+
+  const addSymbol = async (symbol: string) => {
+    if (!source?.addSymbol) return;
+    try {
+      await source.addSymbol(symbol);
+      await qc.invalidateQueries({ queryKey: queryKeys.market.symbols });
+      setFilter("");
+      onSelect(symbol);
+      toast.success("Watchlist", `${symbol} added`);
+    } catch (err) {
+      toast.error("Watchlist", errorText(err));
+    }
+  };
+
+  const removeSymbol = async (symbol: string) => {
+    if (!source?.removeSymbol) return;
+    try {
+      await source.removeSymbol(symbol);
+      await qc.invalidateQueries({ queryKey: queryKeys.market.symbols });
+    } catch (err) {
+      toast.error("Watchlist", errorText(err));
+    }
+  };
+
+  const refreshSelected = async () => {
+    if (!source?.refreshSymbol || !selectedSymbol) return;
+    setBusy(true);
+    try {
+      await source.refreshSymbol(selectedSymbol);
+      await qc.invalidateQueries({ queryKey: ["candles", selectedSymbol] });
+      toast.success("Refresh", `${selectedSymbol} updated`);
+    } catch (err) {
+      toast.error("Refresh", errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const [favorites, setFavorites] = useState<Set<string>>(() => {
     try {
@@ -98,9 +171,22 @@ function GenericWatchlistPanel({
   return (
     <div className="flex flex-col h-full">
       <div className="px-3 py-2 border-b border-border bg-secondary">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
-          Watchlist
-        </h3>
+        <div className="flex items-center justify-between mb-1.5">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Watchlist
+          </h3>
+          {source?.refreshSymbol && (
+            <button
+              onClick={refreshSelected}
+              disabled={busy}
+              title={`Refresh ${selectedSymbol}`}
+              aria-label={`Refresh ${selectedSymbol}`}
+              className="text-muted-foreground hover:text-foreground disabled:opacity-40"
+            >
+              <RefreshCw className={cn("h-3 w-3", busy && "animate-spin")} />
+            </button>
+          )}
+        </div>
         <input
           placeholder="Search..."
           value={filter}
@@ -193,8 +279,23 @@ function GenericWatchlistPanel({
               </button>
               <button onClick={() => onSelect(s.name)} className="text-left flex-1 min-w-0">
                 <div className="font-semibold">{s.name}</div>
-                <div className="text-[10px] text-muted-foreground">{s.category}</div>
+                <div className="text-[10px] text-muted-foreground truncate">
+                  {source?.searchSymbols && s.displayName ? s.displayName : s.category}
+                </div>
               </button>
+              {source?.removeSymbol && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void removeSymbol(s.name);
+                  }}
+                  title={`Remove ${s.name}`}
+                  aria-label={`Remove ${s.name}`}
+                  className="hidden group-hover:block shrink-0 mr-1 text-muted-foreground hover:text-sell"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
               {t ? (
                 <div className="flex items-center gap-1">
                   <div className="text-right font-mono">
@@ -224,6 +325,28 @@ function GenericWatchlistPanel({
             </div>
           );
         })}
+        {hits.length > 0 && (
+          <div data-testid="symbol-search-hits">
+            <div className="px-3 pt-2 pb-1 text-[10px] uppercase tracking-wider text-muted-foreground">
+              Add to watchlist
+            </div>
+            {hits.map((h) => (
+              <button
+                key={h.symbol}
+                onClick={() => void addSymbol(h.symbol)}
+                className="w-full flex items-center justify-between px-3 py-1.5 text-xs hover:bg-secondary border-b border-border/30 text-left"
+              >
+                <div className="min-w-0">
+                  <div className="font-semibold">{h.symbol}</div>
+                  <div className="text-[10px] text-muted-foreground truncate">
+                    {[h.name, h.category, h.exchange].filter(Boolean).join(" · ")}
+                  </div>
+                </div>
+                <Plus className="h-3 w-3 shrink-0 text-muted-foreground" aria-label={`Add ${h.symbol}`} />
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

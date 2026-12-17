@@ -285,6 +285,50 @@ export function stochastic(candles: CandleData[], kPeriod = 14, dPeriod = 3): St
   return { k: kLine, d: dLine };
 }
 
+// ── Slow Stochastic ─────────────────────────────────────────
+/** Rolling mean over the values of a point series (keeps the later point's time). */
+function smoothPoints(points: IndicatorPoint[], period: number): IndicatorPoint[] {
+  const out: IndicatorPoint[] = [];
+  if (points.length < period) return out;
+  let sum = 0;
+  for (let i = 0; i < period; i++) sum += points[i]!.value;
+  out.push({ time: points[period - 1]!.time, value: sum / period });
+  for (let i = period; i < points.length; i++) {
+    sum += points[i]!.value - points[i - period]!.value;
+    out.push({ time: points[i]!.time, value: sum / period });
+  }
+  return out;
+}
+
+/**
+ * Slow Stochastic: %K is the fast %K smoothed over `smooth` bars, %D the mean of %K.
+ * Same definition as the chartapp backend (chartapp.indicators.slow_stochastic).
+ */
+export function slowStochastic(
+  candles: CandleData[],
+  kPeriod = 14,
+  smooth = 3,
+  dPeriod = 3,
+): StochasticResult {
+  const s = validPeriod(smooth);
+  const d = validPeriod(dPeriod);
+  if (s === null || d === null) return { k: [], d: [] };
+  const fast = stochastic(candles, kPeriod, 1).k;
+  const k = smoothPoints(fast, s);
+  return { k, d: smoothPoints(k, d) };
+}
+
+// ── Awesome Oscillator ──────────────────────────────────────
+/** SMA(fast) minus SMA(slow) of the median price (high + low) / 2. */
+export function awesomeOscillator(candles: CandleData[], fast = 5, slow = 34): IndicatorPoint[] {
+  const f = validPeriod(fast);
+  const sl = validPeriod(slow);
+  if (f === null || sl === null || f >= sl || candles.length < sl) return [];
+  const median = candles.map((c) => ({ ...c, close: (c.high + c.low) / 2 }));
+  const fastLine = new Map(sma(median, f).map((p) => [p.time, p.value]));
+  return sma(median, sl).map((p) => ({ time: p.time, value: fastLine.get(p.time)! - p.value }));
+}
+
 // ── Volume Weighted Average Price ────────────────────────────
 export function vwap(candles: CandleData[]): IndicatorPoint[] {
   const result: IndicatorPoint[] = [];
@@ -304,7 +348,17 @@ export function vwap(candles: CandleData[]): IndicatorPoint[] {
 }
 
 // ── Indicator Registry (for UI) ──────────────────────────────
-export type IndicatorType = "SMA" | "EMA" | "RSI" | "MACD" | "BOLL" | "ATR" | "STOCH" | "VWAP";
+export type IndicatorType =
+  | "SMA"
+  | "EMA"
+  | "RSI"
+  | "MACD"
+  | "BOLL"
+  | "ATR"
+  | "STOCH"
+  | "SSTOCH"
+  | "AO"
+  | "VWAP";
 
 export type IndicatorPane = "overlay" | "below";
 
@@ -365,6 +419,20 @@ export const INDICATOR_REGISTRY: IndicatorConfig[] = [
     pane: "below",
     defaultParams: { kPeriod: 14, dPeriod: 3 },
     color: "#ab47bc",
+  },
+  {
+    type: "SSTOCH",
+    label: "Slow Stochastic",
+    pane: "below",
+    defaultParams: { kPeriod: 14, smooth: 3, dPeriod: 3 },
+    color: "#7e57c2",
+  },
+  {
+    type: "AO",
+    label: "Awesome Oscillator",
+    pane: "below",
+    defaultParams: { fast: 5, slow: 34 },
+    color: "#26a69a",
   },
   {
     type: "VWAP",

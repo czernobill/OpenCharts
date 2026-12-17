@@ -19,6 +19,7 @@ import {
 } from "../hooks/useChartPreferences.ts";
 import { useTradeSound } from "../hooks/useTradeSound.ts";
 import { safeStorage } from "../lib/safe-storage.ts";
+import { isReadOnly } from "../adapter/registry.ts";
 import type { IndicatorType } from "../lib/indicators.ts";
 import type { CreateJournalEntryInput, UpdateJournalEntryInput } from "../services/api/journal.ts";
 import { api } from "../services/api.ts";
@@ -61,10 +62,11 @@ import { getPipDigits } from "../pages/trading/utils.ts";
  * selections or visibility flags are kept here.
  */
 
-/** Stored timeframe for a symbol, or the 15m default. */
+/** Stored timeframe for a symbol, or the default: 15m, or 1d for a pure chart (chartapp). */
 function readStoredTimeframe(symbol: string): Timeframe {
   const saved = safeStorage.getItem(`tf_${symbol}`);
-  return saved && TIMEFRAMES.includes(saved as Timeframe) ? (saved as Timeframe) : "15m";
+  if (saved && TIMEFRAMES.includes(saved as Timeframe)) return saved as Timeframe;
+  return isReadOnly() ? "1d" : "15m";
 }
 
 function getErrorMessage(err: unknown): string {
@@ -94,6 +96,10 @@ function deepLimitFor(timeframe: Timeframe): number {
       return 2_000;
     case "1w":
       return 520;
+    case "1M":
+      return 600;
+    case "1y":
+      return 100;
     default:
       return 5_000;
   }

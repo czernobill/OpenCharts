@@ -1,7 +1,16 @@
 // ── Trading Page Constants ────────────────────────────────────────────────────
 
-export const TIMEFRAMES = ["1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w"] as const;
+export const TIMEFRAMES = ["1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w", "1M", "1y"] as const;
 export type Timeframe = (typeof TIMEFRAMES)[number];
+
+/** Calendar timeframes only appear for sources that declare them (e.g. chartapp). */
+const CALENDAR_TIMEFRAMES: readonly string[] = ["1M", "1y"];
+
+/** The timeframe buttons the installed adapter can serve. */
+export function visibleTimeframes(declared?: readonly string[]): Timeframe[] {
+  if (declared) return TIMEFRAMES.filter((tf) => declared.includes(tf));
+  return TIMEFRAMES.filter((tf) => !CALENDAR_TIMEFRAMES.includes(tf));
+}
 
 /**
  * Master switch for session replay (HUD + scrubber). Backed by the demo replay
@@ -232,6 +241,9 @@ export const TF_INTERVAL_MS: Record<Timeframe, number> = {
   "4h": 4 * 60 * 60_000,
   "1d": 24 * 60 * 60_000,
   "1w": 7 * 24 * 60 * 60_000,
+  // Calendar timeframes: average lengths, only used for paging windows and buckets.
+  "1M": 30 * 24 * 60 * 60_000,
+  "1y": 365 * 24 * 60 * 60_000,
 };
 
 export const KNOWN_CURRENCIES = [

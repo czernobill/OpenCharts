@@ -9,12 +9,54 @@ import {
   bollingerBands,
   atr,
   stochastic,
+  slowStochastic,
+  awesomeOscillator,
   vwap,
   INDICATOR_REGISTRY,
   type IndicatorType,
 } from "../../lib/indicators.ts";
 import { toIndicatorCandles } from "./utils.ts";
 import { CHART_COLORS } from "./constants.ts";
+
+/** Price-scale id of each indicator drawn below the price chart. */
+const BELOW_SCALES: Partial<Record<IndicatorType, string>> = {
+  RSI: "rsi",
+  MACD: "macd",
+  ATR: "atr",
+  STOCH: "stoch",
+  SSTOCH: "sstoch",
+  AO: "ao",
+};
+
+export interface PaneLayout {
+  price: { top: number; bottom: number };
+  volume: { top: number; bottom: number };
+  below: Record<string, { top: number; bottom: number }>;
+}
+
+/**
+ * Stack indicators that live below the chart in their own bands at the bottom, so they no
+ * longer draw over the candles. Price and volume move up to make room.
+ */
+export function belowPaneLayout(types: readonly IndicatorType[]): PaneLayout {
+  const scales = [...new Set(types.map((t) => BELOW_SCALES[t]).filter((s): s is string => !!s))];
+  const n = scales.length;
+  if (n === 0) {
+    return { price: { top: 0.06, bottom: 0.18 }, volume: { top: 0.85, bottom: 0 }, below: {} };
+  }
+  const band = Math.min(0.2, 0.55 / n);
+  const used = n * band;
+  const below: PaneLayout["below"] = {};
+  scales.forEach((id, k) => {
+    const fromBottom = n - 1 - k;
+    below[id] = { top: 1 - (fromBottom + 1) * band + 0.02, bottom: fromBottom * band };
+  });
+  return {
+    price: { top: 0.06, bottom: used + 0.12 },
+    volume: { top: 1 - used - 0.1, bottom: used },
+    below,
+  };
+}
 
 export function useIndicators(
   chartRef: React.RefObject<IChartApi | null>,
@@ -184,6 +226,39 @@ export function useIndicators(
           indicatorSeriesRef.current.set("STOCH-D", dLine);
           break;
         }
+        case "SSTOCH": {
+          const data = slowStochastic(
+            indCandles,
+            config.defaultParams.kPeriod,
+            config.defaultParams.smooth,
+            config.defaultParams.dPeriod,
+          );
+          const kLine = chart.addLineSeries({ color: "#7e57c2", lineWidth: 1, priceScaleId: "sstoch" });
+          kLine.setData(data.k.map((p) => ({ time: p.time as Time, value: p.value })));
+          indicatorSeriesRef.current.set("SSTOCH-K", kLine);
+          const dLine = chart.addLineSeries({ color: "#ff7043", lineWidth: 1, priceScaleId: "sstoch" });
+          dLine.setData(data.d.map((p) => ({ time: p.time as Time, value: p.value })));
+          indicatorSeriesRef.current.set("SSTOCH-D", dLine);
+          break;
+        }
+        case "AO": {
+          const data = awesomeOscillator(
+            indCandles,
+            config.defaultParams.fast,
+            config.defaultParams.slow,
+          );
+          const histo = chart.addHistogramSeries({ priceScaleId: "ao" });
+          histo.setData(
+            data.map((p, i) => ({
+              time: p.time as Time,
+              value: p.value,
+              // Grün, wenn der Balken steigt, sonst rot (übliche AO-Darstellung).
+              color: i > 0 && p.value < data[i - 1]!.value ? colors.down + "cc" : colors.up + "cc",
+            })),
+          );
+          indicatorSeriesRef.current.set("AO", histo);
+          break;
+        }
         case "VWAP": {
           const data = vwap(indCandles);
           const s = chart.addLineSeries({
@@ -197,6 +272,12 @@ export function useIndicators(
           break;
         }
       }
+    }
+    const layout = belowPaneLayout(activeIndicators);
+    chart.priceScale("right").applyOptions({ scaleMargins: layout.price });
+    chart.priceScale("volume").applyOptions({ scaleMargins: layout.volume });
+    for (const [id, margins] of Object.entries(layout.below)) {
+      chart.priceScale(id).applyOptions({ scaleMargins: margins });
     }
     // chartRef/candleSeriesRef are stable refs; colors derived from isDark dep.
     // eslint-disable-next-line react-hooks/exhaustive-deps

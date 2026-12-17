@@ -44,11 +44,12 @@ import {
   type DrawingTool,
   type MagnetMode,
   REPLAY_ENABLED,
-  TIMEFRAMES,
   type Timeframe,
+  visibleTimeframes,
 } from "./constants.ts";
 import { ChartTemplatesMenu } from "./ChartTemplatesMenu.tsx";
 import { isHyperliquidMode } from "../../hyperliquid/ui/mode.ts";
+import { getAdapter, hasAdapter, isReadOnly } from "../../adapter/registry.ts";
 import { ReplayHUD } from "./ReplayHUD.tsx";
 import { getPipDigits } from "./utils.ts";
 
@@ -290,7 +291,7 @@ export function ChartToolbar({
 
       {/* Timeframe Selector — locked to 1m while a replay session is active */}
       <div className="flex items-center gap-0.5 ml-1 shrink-0">
-        {TIMEFRAMES.map((tf) => (
+        {visibleTimeframes(hasAdapter() ? getAdapter().marketData.timeframes : undefined).map((tf) => (
           <button
             key={tf}
             onClick={() => onTimeframeChange(tf)}
@@ -392,18 +393,22 @@ export function ChartToolbar({
 
       {/* Right Panel Toggles */}
       <div className="hidden md:flex items-center gap-0.5">
-        <ToolButton
-          icon={ArrowUpDown}
-          tooltip="Order Panel"
-          active={showRightPanel && rightPanel === "order"}
-          onClick={() => onRightPanel("order")}
-        />
-        <ToolButton
-          icon={Layers}
-          tooltip="Depth of Market"
-          active={showRightPanel && rightPanel === "dom"}
-          onClick={() => onRightPanel("dom")}
-        />
+        {!isReadOnly() && (
+          <>
+            <ToolButton
+              icon={ArrowUpDown}
+              tooltip="Order Panel"
+              active={showRightPanel && rightPanel === "order"}
+              onClick={() => onRightPanel("order")}
+            />
+            <ToolButton
+              icon={Layers}
+              tooltip="Depth of Market"
+              active={showRightPanel && rightPanel === "dom"}
+              onClick={() => onRightPanel("dom")}
+            />
+          </>
+        )}
         <ToolButton
           icon={BarChart3}
           tooltip="Watchlist"
@@ -411,7 +416,7 @@ export function ChartToolbar({
           onClick={() => onRightPanel("watchlist")}
         />
         {/* The news panel is sample data; a live broker must not show it. */}
-        {!isHyperliquidMode() && (
+        {!isHyperliquidMode() && !isReadOnly() && (
           <ToolButton
             icon={Newspaper}
             tooltip="News"
@@ -419,12 +424,15 @@ export function ChartToolbar({
             onClick={() => onRightPanel("news")}
           />
         )}
-        <ToolButton
-          icon={Star}
-          tooltip="TradingView Analysis"
-          active={showRightPanel && rightPanel === "tv-analysis"}
-          onClick={() => onRightPanel("tv-analysis")}
-        />
+        {/* Loads TradingView's CDN widget; the local read-only app stays offline-clean. */}
+        {!isReadOnly() && (
+          <ToolButton
+            icon={Star}
+            tooltip="TradingView Analysis"
+            active={showRightPanel && rightPanel === "tv-analysis"}
+            onClick={() => onRightPanel("tv-analysis")}
+          />
+        )}
         <div className="h-4 border-l border-border mx-1" />
         <button
           onClick={onToggleRightPanel}

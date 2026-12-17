@@ -48,6 +48,11 @@ export function getAdapter(): OpenChartsAdapter {
   return current;
 }
 
+/** True when the installed adapter has no trading gateway: the terminal is a pure chart. */
+export function isReadOnly(): boolean {
+  return hasAdapter() && !getAdapter().trading;
+}
+
 /** Whether an adapter is installed, for code that must not throw. */
 export function hasAdapter(): boolean {
   return current !== null;

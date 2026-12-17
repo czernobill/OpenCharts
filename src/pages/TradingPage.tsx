@@ -8,6 +8,7 @@ import type { PlaceOrderInput } from "../services/schemas.ts";
 import { updateChartPreferences } from "../hooks/useChartPreferences.ts";
 import { useTradingStore } from "../services/store.tsx";
 import { useTerminal } from "../terminal/use-terminal.ts";
+import { isReadOnly } from "../adapter/registry.ts";
 import { BottomPanel } from "./trading/BottomPanel.tsx";
 import { ChartPanel } from "./trading/ChartPanel.tsx";
 import { ChartToolbar } from "./trading/ChartToolbar.tsx";
@@ -95,9 +96,11 @@ export function TradingPage() {
   const [bottomTab, setBottomTab] = useState<
     "positions" | "orders" | "history" | "journal" | "calendar" | "news"
   >("positions");
+  // Without a trading gateway (chartapp) there is nothing to order: open the watchlist.
+  const readOnly = isReadOnly();
   const [rightPanel, setRightPanel] = useState<
     "order" | "dom" | "watchlist" | "news" | "tv-analysis"
-  >("order");
+  >(readOnly ? "watchlist" : "order");
   const [showRightPanel, setShowRightPanel] = useState(true);
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
 
@@ -252,7 +255,9 @@ export function TradingPage() {
             <ReplayScrubber accountId={activeAccountId} />
           )}
 
-          {/* ── Resize Handle ── */}
+          {/* ── Resize Handle and Bottom Panel: trading only ── */}
+          {!readOnly && (
+          <>
           <div
             onMouseDown={handleResizeStart}
             onTouchStart={handleResizeStart}
@@ -280,6 +285,8 @@ export function TradingPage() {
             onUpdateJournal={updateJournal}
             onDeleteJournal={deleteJournal}
           />
+          </>
+          )}
         </div>
 
         {/* Right Panel */}

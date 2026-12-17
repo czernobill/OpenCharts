@@ -93,6 +93,8 @@ export function getCandleBucketTime(timestampMs: number, tf: Timeframe): number 
     "4h": 4 * 60 * 60 * SEC,
     "1d": 24 * 60 * 60 * SEC,
     "1w": 7 * 24 * 60 * 60 * SEC,
+    "1M": 30 * 24 * 60 * 60 * SEC,
+    "1y": 365 * 24 * 60 * 60 * SEC,
   };
   const ms = intervals[tf];
   return Math.floor((Math.floor(timestampMs / ms) * ms) / 1000);

@@ -87,6 +87,27 @@ export interface MarketDataSource {
 
   /** Which symbols are on screen, so a feed can narrow its subscriptions. */
   setSymbolInterest?(symbols: string[]): void;
+
+  /**
+   * Optional: find instruments that are not in `getSymbols()` yet. When present, the
+   * watchlist search also asks the source and offers to add what it finds.
+   */
+  searchSymbols?(query: string): Promise<SymbolSearchHit[]>;
+  /** Optional: put an instrument on the list `getSymbols()` returns. */
+  addSymbol?(symbol: string): Promise<void>;
+  /** Optional: take an instrument off that list. */
+  removeSymbol?(symbol: string): Promise<void>;
+  /** Optional: reload stored data for a symbol (a "refresh" button). */
+  refreshSymbol?(symbol: string): Promise<void>;
+  /** Optional: the timeframes this source serves; the toolbar hides the others. */
+  timeframes?: readonly string[];
+}
+
+export interface SymbolSearchHit {
+  symbol: string;
+  name: string;
+  category: string;
+  exchange?: string;
 }
 
 /** Pushed by `trading.subscribe`. `entity` carries the full record when available. */

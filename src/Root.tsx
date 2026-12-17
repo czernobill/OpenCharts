@@ -17,6 +17,7 @@ import { Terminal } from "./terminal/Terminal.tsx";
  *    set: the Hyperliquid broker (live markets, real wallet, real orders).
  *  - `VITE_ADAPTER=binance`: the live-market-data example from examples/binance-adapter.
  *  - `VITE_ADAPTER=okx`: the live-market-data example from examples/okx-adapter.
+ *  - `VITE_ADAPTER=chartapp`: the local chartapp backend (stocks, indices, crypto; read-only).
  *  - `VITE_ADAPTER=demo`, or nothing configured: the bundled demo data.
  *
  * The Hyperliquid, Binance and OKX code is loaded lazily, so none of it reaches
@@ -40,6 +41,14 @@ const LIVE_EXAMPLES: Partial<Record<typeof choice, () => Promise<OpenChartsAdapt
   binance: () =>
     import("../examples/binance-adapter/binance-adapter.ts").then((m) => m.createBinancePaperAdapter()),
   okx: () => import("../examples/okx-adapter/okx-adapter.ts").then((m) => m.createOkxPaperAdapter()),
+  chartapp: () =>
+    import("../examples/chartapp-adapter/chartapp-adapter.ts").then((m) =>
+      m.createChartappAdapter({
+        baseUrl: m.resolveBaseUrl(import.meta.env.VITE_CHARTAPP_URL, location.port),
+        adjust: import.meta.env.VITE_CHARTAPP_ADJUST === "split_div" ? "split_div" : "split",
+        currency: import.meta.env.VITE_CHARTAPP_CURRENCY === "EUR" ? "EUR" : "native",
+      }),
+    ),
 };
 
 function LiveExampleOrDemo() {
