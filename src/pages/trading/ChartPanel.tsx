@@ -65,7 +65,7 @@ import { DRAWING_STYLES_EVENT, getStyleDefaults } from "./drawingStyles.ts";
 import { NewsOverlay } from "./NewsOverlay.tsx";
 import { ObjectTreePanel } from "./ObjectTreePanel.tsx";
 import { useChallengeLevels } from "./useChallengeLevels.ts";
-import { useIndicators } from "./useIndicators.ts";
+import { useIndicators, type IndicatorReading } from "./useIndicators.ts";
 import { useChartStyle } from "./useChartStyle.ts";
 import { useChartView } from "../../terminal/chartView.ts";
 import { useNewsOverlay } from "./useNewsOverlay.ts";
@@ -947,7 +947,9 @@ function ChartLegendHeader({
   pipDigits,
   showOhlcLegend,
   showCountdown,
+  readings = [],
 }: {
+  readings?: IndicatorReading[];
   selectedSymbol: string;
   timeframe: Timeframe;
   legend: OhlcvLegend | null;
@@ -974,6 +976,20 @@ function ChartLegendHeader({
       </div>
       {/* Secondary info row: Bid / Ask / Spread */}
       {tick && <BidAskRow tick={tick} pipDigits={pipDigits} />}
+      {/* Indicator values at the crosshair (latest values when the mouse is outside) */}
+      {readings.length > 0 && (
+        <div
+          className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1 max-w-[70vw] text-[11px] font-mono leading-tight"
+          data-testid="indicator-legend"
+        >
+          {readings.map((r) => (
+            <span key={r.key} className="flex items-center gap-1">
+              <span className="text-muted-foreground">{r.label}</span>
+              <span style={{ color: r.color }}>{r.value}</span>
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -1421,7 +1437,7 @@ export function ChartPanel({
   );
 
   const chartView = useChartView();
-  useIndicators(
+  const indicatorReadings = useIndicators(
     chartRef,
     candleSeriesRef,
     chartData,
@@ -2002,6 +2018,7 @@ export function ChartPanel({
         pipDigits={pipDigits}
         showOhlcLegend={chartPrefs.showOhlcLegend}
         showCountdown={chartPrefs.showCountdown}
+        readings={indicatorReadings}
       />
 
       {/* Drag-to-edit tooltip */}

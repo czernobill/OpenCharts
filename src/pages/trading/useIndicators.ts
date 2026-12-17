@@ -1,5 +1,11 @@
-import { useEffect, useRef } from "react";
-import type { IChartApi, ISeriesApi, CandlestickData, Time } from "lightweight-charts";
+import { useEffect, useRef, useState } from "react";
+import type {
+  IChartApi,
+  ISeriesApi,
+  CandlestickData,
+  MouseEventParams,
+  Time,
+} from "lightweight-charts";
 import { LineStyle } from "lightweight-charts";
 import {
   sma,
@@ -65,6 +71,50 @@ export function belowPaneLayout(types: readonly IndicatorType[]): PaneLayout {
   };
 }
 
+const KEY_LABELS: Record<string, string | null> = {
+  RSI: "RSI",
+  "RSI-70": null,
+  "RSI-30": null,
+  "MACD-line": "MACD",
+  "MACD-signal": "Signal",
+  "MACD-hist": "Hist",
+  "BOLL-upper": "BB upper",
+  "BOLL-mid": "BB mid",
+  "BOLL-lower": "BB lower",
+  ATR: "ATR",
+  "STOCH-K": "%K",
+  "STOCH-D": "%D",
+  "SSTOCH-K": "Slow %K",
+  "SSTOCH-D": "Slow %D",
+  AO: "AO",
+  AOP: "AO %",
+  VWAP: "VWAP",
+};
+
+/** Legend name of an indicator line; null for helper lines such as RSI 70/30. */
+export function indicatorLabel(key: string, title?: string): string | null {
+  if (title) return title;
+  return key in KEY_LABELS ? KEY_LABELS[key]! : key;
+}
+
+export function formatIndicatorValue(value: number, label: string): string {
+  if (!Number.isFinite(value)) return "–";
+  const abs = Math.abs(value);
+  const digits = abs >= 100 ? 2 : abs >= 1 ? 2 : 4;
+  const text =
+    abs > 0 && abs < 1
+      ? value.toPrecision(digits)
+      : value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return label.endsWith("%") ? `${text} %` : text;
+}
+
+export interface IndicatorReading {
+  key: string;
+  label: string;
+  color: string;
+  value: string;
+}
+
 export function useIndicators(
   chartRef: React.RefObject<IChartApi | null>,
   candleSeriesRef: React.RefObject<ISeriesApi<"Candlestick"> | null>,
@@ -72,11 +122,16 @@ export function useIndicators(
   activeIndicators: IndicatorType[],
   isDark: boolean,
   params: IndicatorParams = {},
-): void {
+): IndicatorReading[] {
   const indicatorSeriesRef = useRef<Map<string, ISeriesApi<"Line"> | ISeriesApi<"Histogram">>>(
     new Map(),
   );
   const colors = isDark ? CHART_COLORS.dark : CHART_COLORS.light;
+  const [readings, setReadings] = useState<IndicatorReading[]>([]);
+  const subRef = useRef<{
+    chart: IChartApi;
+    handler: (param: MouseEventParams<Time>) => void;
+  } | null>(null);
 
   useEffect(() => {
     if (!chartRef.current || !candleSeriesRef.current || chartData.length === 0) return;
@@ -300,7 +355,66 @@ export function useIndicators(
     for (const [id, margins] of Object.entries(layout.below)) {
       chart.priceScale(id).applyOptions({ scaleMargins: margins });
     }
+    setReadings(readAt(indicatorSeriesRef.current, undefined));
+
+    // Values under the crosshair; the latest values when the mouse leaves the chart.
+    // One subscription per chart instance (the chart is rebuilt with its data).
+    if (subRef.current?.chart !== chart) {
+      const old = subRef.current;
+      if (old) {
+        try {
+          old.chart.unsubscribeCrosshairMove(old.handler);
+        } catch {
+          /* chart already gone */
+        }
+      }
+      const handler = (param: MouseEventParams<Time>) => {
+        setReadings(readAt(indicatorSeriesRef.current, param.time ? param : undefined));
+      };
+      chart.subscribeCrosshairMove(handler);
+      subRef.current = { chart, handler };
+    }
     // chartRef/candleSeriesRef are stable refs; colors derived from isDark dep.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeIndicators, chartData, isDark, params]);
+
+  useEffect(
+    () => () => {
+      const sub = subRef.current;
+      if (!sub) return;
+      try {
+        sub.chart.unsubscribeCrosshairMove(sub.handler);
+      } catch {
+        /* chart already gone */
+      }
+    },
+    [],
+  );
+
+  return readings;
+}
+
+type IndicatorSeries = ISeriesApi<"Line"> | ISeriesApi<"Histogram">;
+
+function readAt(
+  series: Map<string, IndicatorSeries>,
+  param: MouseEventParams<Time> | undefined,
+): IndicatorReading[] {
+  const out: IndicatorReading[] = [];
+  for (const [key, s] of series) {
+    const options = s.options() as { title?: string; color?: string };
+    const label = indicatorLabel(key, options.title);
+    if (label === null) continue;
+    const point = (param ? param.seriesData.get(s) : s.data().at(-1)) as
+      | { value?: number; color?: string }
+      | undefined;
+    if (point?.value === undefined) continue;
+    out.push({
+      key,
+      label,
+      color: point.color ?? options.color ?? "#888",
+      value: formatIndicatorValue(point.value, label),
+    });
+  }
+  return out;
 }
