@@ -329,6 +329,35 @@ export function awesomeOscillator(candles: CandleData[], fast = 5, slow = 34): I
   return sma(median, sl).map((p) => ({ time: p.time, value: fastLine.get(p.time)! - p.value }));
 }
 
+/**
+ * Awesome Oscillator in percent of the slow average:
+ * (SMA(fast) - SMA(slow)) / SMA(slow) * 100 of the median price. Comparable across symbols
+ * and decades. Same as chartapp.indicators.awesome_oscillator_pct.
+ */
+export function awesomeOscillatorPct(
+  candles: CandleData[],
+  fast = 5,
+  slow = 34,
+): IndicatorPoint[] {
+  const f = validPeriod(fast);
+  const sl = validPeriod(slow);
+  if (f === null || sl === null || f >= sl || candles.length < sl) return [];
+  const median = candles.map((c) => ({ ...c, close: (c.high + c.low) / 2 }));
+  const fastLine = new Map(sma(median, f).map((p) => [p.time, p.value]));
+  return sma(median, sl)
+    .filter((p) => p.value !== 0)
+    .map((p) => ({ time: p.time, value: ((fastLine.get(p.time)! - p.value) / p.value) * 100 }));
+}
+
+/** Periods of a moving-average indicator: period1..period3 (0 = off), or a single `period`. */
+export function maPeriods(params: Record<string, number>): number[] {
+  const keyed = ["period1", "period2", "period3"]
+    .map((k) => params[k])
+    .filter((v): v is number => typeof v === "number");
+  const list = keyed.length > 0 ? keyed : [params.period ?? 0];
+  return list.filter((v) => Number.isFinite(v) && v >= 1).map((v) => Math.round(v));
+}
+
 // ── Volume Weighted Average Price ────────────────────────────
 export function vwap(candles: CandleData[]): IndicatorPoint[] {
   const result: IndicatorPoint[] = [];
@@ -358,6 +387,7 @@ export type IndicatorType =
   | "STOCH"
   | "SSTOCH"
   | "AO"
+  | "AOP"
   | "VWAP";
 
 export type IndicatorPane = "overlay" | "below";
@@ -375,14 +405,14 @@ export const INDICATOR_REGISTRY: IndicatorConfig[] = [
     type: "SMA",
     label: "Simple Moving Average",
     pane: "overlay",
-    defaultParams: { period: 20 },
+    defaultParams: { period1: 20, period2: 50, period3: 200 },
     color: "#f0b90b",
   },
   {
     type: "EMA",
     label: "Exponential Moving Average",
     pane: "overlay",
-    defaultParams: { period: 20 },
+    defaultParams: { period1: 20, period2: 50, period3: 0 },
     color: "#e377c2",
   },
   {
@@ -433,6 +463,13 @@ export const INDICATOR_REGISTRY: IndicatorConfig[] = [
     pane: "below",
     defaultParams: { fast: 5, slow: 34 },
     color: "#26a69a",
+  },
+  {
+    type: "AOP",
+    label: "Awesome Oscillator %",
+    pane: "below",
+    defaultParams: { fast: 5, slow: 34 },
+    color: "#00897b",
   },
   {
     type: "VWAP",

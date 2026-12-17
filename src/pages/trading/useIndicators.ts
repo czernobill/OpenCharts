@@ -11,12 +11,18 @@ import {
   stochastic,
   slowStochastic,
   awesomeOscillator,
+  awesomeOscillatorPct,
+  maPeriods,
   vwap,
   INDICATOR_REGISTRY,
   type IndicatorType,
 } from "../../lib/indicators.ts";
 import { toIndicatorCandles } from "./utils.ts";
 import { CHART_COLORS } from "./constants.ts";
+import { resolveParams, type IndicatorParams } from "../../terminal/chartView.ts";
+
+/** Colors of the 2nd and 3rd moving average (the 1st uses the indicator's own color). */
+const MA_EXTRA_COLORS = ["#26c6da", "#ef5350"];
 
 /** Price-scale id of each indicator drawn below the price chart. */
 const BELOW_SCALES: Partial<Record<IndicatorType, string>> = {
@@ -26,6 +32,7 @@ const BELOW_SCALES: Partial<Record<IndicatorType, string>> = {
   STOCH: "stoch",
   SSTOCH: "sstoch",
   AO: "ao",
+  AOP: "aop",
 };
 
 export interface PaneLayout {
@@ -64,6 +71,7 @@ export function useIndicators(
   chartData: CandlestickData<Time>[],
   activeIndicators: IndicatorType[],
   isDark: boolean,
+  params: IndicatorParams = {},
 ): void {
   const indicatorSeriesRef = useRef<Map<string, ISeriesApi<"Line"> | ISeriesApi<"Histogram">>>(
     new Map(),
@@ -89,32 +97,29 @@ export function useIndicators(
     for (const type of activeIndicators) {
       const config = INDICATOR_REGISTRY.find((r) => r.type === type);
       if (!config) continue;
+      const p = resolveParams(type, params);
 
       switch (type) {
-        case "SMA": {
-          const data = sma(indCandles, config.defaultParams.period!);
-          const s = chart.addLineSeries({
-            color: config.color,
-            lineWidth: 1,
-            priceScaleId: "right",
-          });
-          s.setData(data.map((p) => ({ time: p.time as Time, value: p.value })));
-          indicatorSeriesRef.current.set("SMA", s);
-          break;
-        }
+        case "SMA":
         case "EMA": {
-          const data = ema(indCandles, config.defaultParams.period!);
-          const s = chart.addLineSeries({
-            color: config.color,
-            lineWidth: 1,
-            priceScaleId: "right",
+          // One line per period (20, 50, 200 by default); a period of 0 is switched off.
+          maPeriods(p).forEach((period, i) => {
+            const data = type === "SMA" ? sma(indCandles, period) : ema(indCandles, period);
+            const s = chart.addLineSeries({
+              color: i === 0 ? config.color : MA_EXTRA_COLORS[(i - 1) % MA_EXTRA_COLORS.length],
+              lineWidth: 1,
+              priceScaleId: "right",
+              title: `${type} ${period}`,
+              lastValueVisible: false,
+              priceLineVisible: false,
+            });
+            s.setData(data.map((pt) => ({ time: pt.time as Time, value: pt.value })));
+            indicatorSeriesRef.current.set(`${type}-${i}`, s);
           });
-          s.setData(data.map((p) => ({ time: p.time as Time, value: p.value })));
-          indicatorSeriesRef.current.set("EMA", s);
           break;
         }
         case "RSI": {
-          const data = rsi(indCandles, config.defaultParams.period);
+          const data = rsi(indCandles, p.period);
           const s = chart.addLineSeries({ color: config.color, lineWidth: 1, priceScaleId: "rsi" });
           s.setData(data.map((p) => ({ time: p.time as Time, value: p.value })));
           indicatorSeriesRef.current.set("RSI", s);
@@ -139,9 +144,9 @@ export function useIndicators(
         case "MACD": {
           const data = macd(
             indCandles,
-            config.defaultParams.fast,
-            config.defaultParams.slow,
-            config.defaultParams.signal,
+            p.fast,
+            p.slow,
+            p.signal,
           );
           const mLine = chart.addLineSeries({
             color: "#2196f3",
@@ -171,8 +176,8 @@ export function useIndicators(
         case "BOLL": {
           const data = bollingerBands(
             indCandles,
-            config.defaultParams.period,
-            config.defaultParams.stdDev,
+            p.period,
+            p.stdDev,
           );
           const upper = chart.addLineSeries({
             color: config.color + "80",
@@ -198,7 +203,7 @@ export function useIndicators(
           break;
         }
         case "ATR": {
-          const data = atr(indCandles, config.defaultParams.period);
+          const data = atr(indCandles, p.period);
           const s = chart.addLineSeries({ color: config.color, lineWidth: 1, priceScaleId: "atr" });
           s.setData(data.map((p) => ({ time: p.time as Time, value: p.value })));
           indicatorSeriesRef.current.set("ATR", s);
@@ -207,8 +212,8 @@ export function useIndicators(
         case "STOCH": {
           const data = stochastic(
             indCandles,
-            config.defaultParams.kPeriod,
-            config.defaultParams.dPeriod,
+            p.kPeriod,
+            p.dPeriod,
           );
           const kLine = chart.addLineSeries({
             color: "#ab47bc",
@@ -229,9 +234,9 @@ export function useIndicators(
         case "SSTOCH": {
           const data = slowStochastic(
             indCandles,
-            config.defaultParams.kPeriod,
-            config.defaultParams.smooth,
-            config.defaultParams.dPeriod,
+            p.kPeriod,
+            p.smooth,
+            p.dPeriod,
           );
           const kLine = chart.addLineSeries({ color: "#7e57c2", lineWidth: 1, priceScaleId: "sstoch" });
           kLine.setData(data.k.map((p) => ({ time: p.time as Time, value: p.value })));
@@ -244,8 +249,8 @@ export function useIndicators(
         case "AO": {
           const data = awesomeOscillator(
             indCandles,
-            config.defaultParams.fast,
-            config.defaultParams.slow,
+            p.fast,
+            p.slow,
           );
           const histo = chart.addHistogramSeries({ priceScaleId: "ao" });
           histo.setData(
@@ -257,6 +262,22 @@ export function useIndicators(
             })),
           );
           indicatorSeriesRef.current.set("AO", histo);
+          break;
+        }
+        case "AOP": {
+          const data = awesomeOscillatorPct(indCandles, p.fast, p.slow);
+          const histo = chart.addHistogramSeries({
+            priceScaleId: "aop",
+            priceFormat: { type: "custom", formatter: (v: number) => `${v.toFixed(2)} %` },
+          });
+          histo.setData(
+            data.map((pt, i) => ({
+              time: pt.time as Time,
+              value: pt.value,
+              color: i > 0 && pt.value < data[i - 1]!.value ? colors.down + "cc" : colors.up + "cc",
+            })),
+          );
+          indicatorSeriesRef.current.set("AOP", histo);
           break;
         }
         case "VWAP": {
@@ -281,5 +302,5 @@ export function useIndicators(
     }
     // chartRef/candleSeriesRef are stable refs; colors derived from isDark dep.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeIndicators, chartData, isDark]);
+  }, [activeIndicators, chartData, isDark, params]);
 }

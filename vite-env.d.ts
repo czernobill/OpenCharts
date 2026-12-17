@@ -4,10 +4,6 @@ interface ImportMetaEnv {
   readonly VITE_ADAPTER?: string;
   /** chartapp backend address, e.g. http://127.0.0.1:8000 (VITE_ADAPTER=chartapp). */
   readonly VITE_CHARTAPP_URL?: string;
-  /** "split" (default) or "split_div": also adjust chartapp prices for dividends. */
-  readonly VITE_CHARTAPP_ADJUST?: string;
-  /** "native" (default) or "EUR": convert chartapp prices to euro. */
-  readonly VITE_CHARTAPP_CURRENCY?: string;
   readonly VITE_HL_NETWORK?: "mainnet" | "testnet";
   /** Our builder wallet; every order carries it. */
   readonly VITE_HL_BUILDER_ADDRESS?: string;

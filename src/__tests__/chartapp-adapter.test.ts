@@ -166,6 +166,22 @@ describe("market data source", () => {
     expect(md.timeframes).toEqual(CHARTAPP_TIMEFRAMES);
   });
 
+  it("switches dividend adjustment and euro for later requests", async () => {
+    const f = fakeFetch({ "GET /api/bars": () => jsonResponse({ bars: [] }) });
+    const md = createChartappMarketData({ baseUrl: BASE, fetchImpl: f.impl });
+    await md.getCandles({ symbol: "AAPL", timeframe: "1d" });
+    md.setPriceOptions({ dividends: true, euro: true });
+    await md.getCandles({ symbol: "AAPL", timeframe: "1d" });
+    md.setPriceOptions({ euro: false });
+    await md.getCandles({ symbol: "AAPL", timeframe: "1d" });
+    const opts = f.calls.map((c) => [c.url.searchParams.get("adjust"), c.url.searchParams.get("currency")]);
+    expect(opts).toEqual([
+      [null, null],
+      ["split_div", "EUR"],
+      ["split_div", "native"],
+    ]);
+  });
+
   it("gives a quote from the last bar", async () => {
     const f = fakeFetch({
       "GET /api/bars": () =>

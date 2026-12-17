@@ -3,6 +3,7 @@ import { createDemoAdapter } from "./adapter/demo.ts";
 import { OpenChartsProvider } from "./adapter/provider.tsx";
 import type { OpenChartsAdapter } from "./adapter/types.ts";
 import { chooseAdapter } from "./adapterChoice.ts";
+import { readChartView } from "./terminal/chartView.ts";
 import { Terminal } from "./terminal/Terminal.tsx";
 
 /**
@@ -45,8 +46,9 @@ const LIVE_EXAMPLES: Partial<Record<typeof choice, () => Promise<OpenChartsAdapt
     import("../examples/chartapp-adapter/chartapp-adapter.ts").then((m) =>
       m.createChartappAdapter({
         baseUrl: m.resolveBaseUrl(import.meta.env.VITE_CHARTAPP_URL, location.port),
-        adjust: import.meta.env.VITE_CHARTAPP_ADJUST === "split_div" ? "split_div" : "split",
-        currency: import.meta.env.VITE_CHARTAPP_CURRENCY === "EUR" ? "EUR" : "native",
+        // Start with the toolbar's last choice for dividends and euro.
+        adjust: readChartView().dividends ? "split_div" : "split",
+        currency: readChartView().euro ? "EUR" : "native",
       }),
     ),
 };

@@ -92,14 +92,16 @@ function deepLimitFor(timeframe: Timeframe): number {
       return 8_000;
     case "4h":
       return 4_000;
+    // A pure chart (chartapp) loads the whole daily history at once, back to the IPO
+    // or to 1927 for the S&P 500; scroll-back paging stops at 1970.
     case "1d":
-      return 2_000;
+      return isReadOnly() ? 30_000 : 2_000;
     case "1w":
-      return 520;
+      return isReadOnly() ? 6_000 : 520;
     case "1M":
-      return 600;
+      return 1_500;
     case "1y":
-      return 100;
+      return 150;
     default:
       return 5_000;
   }

@@ -66,6 +66,8 @@ import { NewsOverlay } from "./NewsOverlay.tsx";
 import { ObjectTreePanel } from "./ObjectTreePanel.tsx";
 import { useChallengeLevels } from "./useChallengeLevels.ts";
 import { useIndicators } from "./useIndicators.ts";
+import { useChartStyle } from "./useChartStyle.ts";
+import { useChartView } from "../../terminal/chartView.ts";
 import { useNewsOverlay } from "./useNewsOverlay.ts";
 import { useSlTpDrag } from "./useSlTpDrag.ts";
 import {
@@ -1418,7 +1420,16 @@ export function ChartPanel({
     [onAddDrawing, pipDigits, timeframe, selectedSymbol],
   );
 
-  useIndicators(chartRef, candleSeriesRef, chartData, activeIndicators, isDark);
+  const chartView = useChartView();
+  useIndicators(
+    chartRef,
+    candleSeriesRef,
+    chartData,
+    activeIndicators,
+    isDark,
+    chartView.indicatorParams,
+  );
+  useChartStyle(chartRef, candleSeriesRef, chartData, selectedSymbol, timeframe, chartView);
 
   // ── Replay trade event markers ─────────────────────────────
   useEffect(() => {
@@ -2125,16 +2136,19 @@ export function ChartPanel({
 
 type CandleRow = CandlestickData<Time> & { volume: number };
 
-// Treat values below 1e12 as seconds, at/above as milliseconds.
+// Treat values below 1e12 as seconds, at/above as milliseconds. Negative values are
+// dates before 1970 (long index histories such as the S&P 500 since 1927).
 function secOrMsToMs(v: number): number {
-  return v < 1_000_000_000_000 ? v * 1000 : v;
+  return Math.abs(v) < 1_000_000_000_000 ? v * 1000 : v;
 }
 
 // Normalise a raw candle's timestamp (seconds, ms, or ISO string) to unix seconds.
 function candleTimeSec(c: Candle): number {
   let tMs = NaN;
-  if (typeof c.time === "number" && c.time > 0) tMs = secOrMsToMs(c.time);
-  else if (typeof c.timestamp === "number" && c.timestamp > 0) tMs = secOrMsToMs(c.timestamp);
+  if (typeof c.time === "number" && Number.isFinite(c.time) && c.time !== 0)
+    tMs = secOrMsToMs(c.time);
+  else if (typeof c.timestamp === "number" && Number.isFinite(c.timestamp) && c.timestamp !== 0)
+    tMs = secOrMsToMs(c.timestamp);
   else if (typeof c.timestamp === "string") tMs = Date.parse(c.timestamp);
   return Number.isNaN(tMs) ? NaN : Math.floor(tMs / 1000);
 }
@@ -2165,7 +2179,7 @@ function useChartData(candles: Candle[], colors: { volumeUp: string; volumeDown:
   return useMemo(() => {
     const sorted = candles
       .map(toCandleRow)
-      .filter((c) => !Number.isNaN(c.time as number) && (c.time as number) > 0)
+      .filter((c) => Number.isFinite(c.time as number) && (c.time as number) !== 0)
       .sort((a, b) => (a.time as number) - (b.time as number));
     const deduped = dedupeByTime(sorted);
 

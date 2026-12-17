@@ -50,6 +50,8 @@ import {
 import { ChartTemplatesMenu } from "./ChartTemplatesMenu.tsx";
 import { isHyperliquidMode } from "../../hyperliquid/ui/mode.ts";
 import { getAdapter, hasAdapter, isReadOnly } from "../../adapter/registry.ts";
+import { IndicatorParamsEditor } from "./IndicatorParamsEditor.tsx";
+import { ChartViewControls } from "./ChartViewControls.tsx";
 import { ReplayHUD } from "./ReplayHUD.tsx";
 import { getPipDigits } from "./utils.ts";
 
@@ -349,8 +351,8 @@ export function ChartToolbar({
           {showIndicatorMenu && (
             <div className="absolute top-full left-0 z-50 mt-1 w-64 bg-card border border-border rounded-lg shadow-xl p-2 space-y-0.5">
               {INDICATOR_REGISTRY.map((ind) => (
+                <div key={ind.type}>
                 <button
-                  key={ind.type}
                   onClick={() => onToggleIndicator(ind.type)}
                   className={cn(
                     "w-full flex items-center gap-2 px-2 py-1.5 rounded text-sm hover:bg-secondary text-left",
@@ -364,11 +366,16 @@ export function ChartToolbar({
                   <span className="flex-1">{ind.label}</span>
                   <span className="text-[10px] text-muted-foreground">{ind.pane}</span>
                 </button>
+                {activeIndicators.includes(ind.type) && <IndicatorParamsEditor type={ind.type} />}
+                </div>
               ))}
             </div>
           )}
         </div>
       }
+
+      {/* Line or candles, log scale, price options, comparisons */}
+      <ChartViewControls symbol={selectedSymbol} />
 
       {/* Drawing Tools — pencil icon with dropdown */}
       {

@@ -101,6 +101,13 @@ export interface MarketDataSource {
   refreshSymbol?(symbol: string): Promise<void>;
   /** Optional: the timeframes this source serves; the toolbar hides the others. */
   timeframes?: readonly string[];
+  /** Optional: switch price options (chartapp: dividend adjustment, euro). Refetch after. */
+  setPriceOptions?(options: PriceOptions): void;
+}
+
+export interface PriceOptions {
+  dividends?: boolean;
+  euro?: boolean;
 }
 
 export interface SymbolSearchHit {

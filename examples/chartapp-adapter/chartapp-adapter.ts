@@ -4,6 +4,7 @@ import type {
   MarketDataSource,
   MarketEvent,
   OpenChartsAdapter,
+  PriceOptions,
   Quote,
   StorageDriver,
   SymbolSearchHit,
@@ -154,6 +155,7 @@ export interface ChartappMarketData extends MarketDataSource {
   addSymbol(symbol: string): Promise<void>;
   removeSymbol(symbol: string): Promise<void>;
   refreshSymbol(symbol: string): Promise<void>;
+  setPriceOptions(options: PriceOptions): void;
   timeframes: readonly string[];
 }
 
@@ -244,6 +246,11 @@ export function createChartappMarketData(options: ChartappOptions = {}): Chartap
 
   return {
     timeframes: CHARTAPP_TIMEFRAMES,
+
+    setPriceOptions: (o: PriceOptions) => {
+      if (o.dividends !== undefined) barOptions.adjust = o.dividends ? "split_div" : "split";
+      if (o.euro !== undefined) barOptions.currency = o.euro ? "EUR" : "native";
+    },
 
     getSymbols: async () => {
       const items = await call<ChartappInstrument[]>("/api/watchlist");
