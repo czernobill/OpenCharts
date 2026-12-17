@@ -68,6 +68,8 @@ import { useChallengeLevels } from "./useChallengeLevels.ts";
 import { useIndicators, type IndicatorReading } from "./useIndicators.ts";
 import { useChartStyle } from "./useChartStyle.ts";
 import { useVisibleRange } from "./useVisibleRange.ts";
+import { buildTradeMarkers, useTrades } from "./useTradeMarkers.ts";
+import { LoadingIndicator } from "../../components/LoadingIndicator.tsx";
 import { useChartView } from "../../terminal/chartView.ts";
 import { useNewsOverlay } from "./useNewsOverlay.ts";
 import { useSlTpDrag } from "./useSlTpDrag.ts";
@@ -1450,15 +1452,17 @@ export function ChartPanel({
   useVisibleRange(chartRef, chartData, selectedSymbol, timeframe, chartView.range);
 
   // ── Replay trade event markers ─────────────────────────────
+  // …together with arrows for the user's own trades (chartapp).
+  const trades = useTrades(selectedSymbol);
+  const tradeMarkers = useMemo(
+    () => buildTradeMarkers(trades, chartData.map((c) => c.time as number)),
+    [trades, chartData],
+  );
   useEffect(() => {
     const series = candleSeriesRef.current;
     if (!series) return;
-    if (!replayTradeEvents || replayTradeEvents.length === 0) {
-      series.setMarkers([]);
-      return;
-    }
-    const markers: SeriesMarker<Time>[] = [];
-    for (const ev of replayTradeEvents) {
+    const markers: SeriesMarker<Time>[] = [...tradeMarkers];
+    for (const ev of replayTradeEvents ?? []) {
       const marker = buildReplayMarker(ev, timeframe);
       if (marker) markers.push(marker);
     }
@@ -1468,7 +1472,7 @@ export function ChartPanel({
     return () => {
       series.setMarkers([]);
     };
-  }, [replayTradeEvents, timeframe]);
+  }, [replayTradeEvents, timeframe, tradeMarkers]);
 
   // ── Candle close countdown timer ───────────────────────────
   // Daily and weekly bars get no countdown; that is decided when rendering the
@@ -2010,6 +2014,8 @@ export function ChartPanel({
 
   return (
     <div className="relative w-full h-full">
+      {/* Spinner while prices load */}
+      <LoadingIndicator />
       {/* OHLCV Legend Overlay */}
       <ChartLegendHeader
         selectedSymbol={selectedSymbol}

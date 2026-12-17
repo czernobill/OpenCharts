@@ -103,6 +103,17 @@ export interface MarketDataSource {
   timeframes?: readonly string[];
   /** Optional: switch price options (chartapp: dividend adjustment, euro). Refetch after. */
   setPriceOptions?(options: PriceOptions): void;
+  /** Optional: the user's own trades of a symbol, drawn as arrows on the candles. */
+  getTrades?(symbol: string): Promise<TradeMark[]>;
+}
+
+/** One of the user's own trades, for arrows on the chart. `time` = its day, 00:00 UTC. */
+export interface TradeMark {
+  time: number;
+  side: "buy" | "sell";
+  quantity: number;
+  price: number;
+  currency: string;
 }
 
 export interface PriceOptions {

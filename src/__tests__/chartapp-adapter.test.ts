@@ -182,6 +182,22 @@ describe("market data source", () => {
     ]);
   });
 
+  it("loads the user's trades of a symbol", async () => {
+    const f = fakeFetch({
+      "GET /api/trades": (url) => {
+        expect(url.searchParams.get("symbol")).toBe("NOW");
+        return jsonResponse([
+          { id: 1, symbol: "NOW", day: "2026-02-09", side: "buy", quantity: 6, price: 85.1,
+            currency: "EUR", fees: 0, time: 1770595200 },
+        ]);
+      },
+    });
+    const md = createChartappMarketData({ baseUrl: BASE, fetchImpl: f.impl });
+    expect(await md.getTrades("NOW")).toEqual([
+      { time: 1770595200, side: "buy", quantity: 6, price: 85.1, currency: "EUR" },
+    ]);
+  });
+
   it("gives a quote from the last bar", async () => {
     const f = fakeFetch({
       "GET /api/bars": () =>

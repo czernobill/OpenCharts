@@ -7,10 +7,12 @@ import type {
   PriceOptions,
   Quote,
   StorageDriver,
+  TradeMark,
   SymbolSearchHit,
   Unsubscribe,
 } from "../../src/adapter/types.ts";
 import type { Candle, Symbol } from "../../src/services/schemas.ts";
+import { trackLoading } from "../../src/services/loading.ts";
 
 /**
  * Adapter for the local chartapp backend (Python, FastAPI).
@@ -156,6 +158,7 @@ export interface ChartappMarketData extends MarketDataSource {
   removeSymbol(symbol: string): Promise<void>;
   refreshSymbol(symbol: string): Promise<void>;
   setPriceOptions(options: PriceOptions): void;
+  getTrades(symbol: string): Promise<TradeMark[]>;
   timeframes: readonly string[];
 }
 
@@ -187,7 +190,10 @@ export function createChartappMarketData(options: ChartappOptions = {}): Chartap
     }
   };
 
-  const call = async <T>(path: string, init?: RequestInit): Promise<T> => {
+  const call = <T>(path: string, init?: RequestInit): Promise<T> =>
+    trackLoading(callOnce<T>(path, init));
+
+  const callOnce = async <T>(path: string, init?: RequestInit): Promise<T> => {
     const response = await doFetch(`${base || location.origin}${path}`, init);
     if (!response.ok) {
       let detail = `${response.status} ${response.statusText}`;
@@ -272,6 +278,19 @@ export function createChartappMarketData(options: ChartappOptions = {}): Chartap
       );
       const last = body.bars.at(-1);
       return last ? { symbol, bid: last.close, ask: last.close, timestamp: last.time * 1000 } : null;
+    },
+
+    getTrades: async (symbol: string) => {
+      const rows = await call<
+        Array<{ time: number; side: string; quantity: number; price: number; currency: string }>
+      >(`/api/trades?${new URLSearchParams({ symbol })}`);
+      return rows.map((r) => ({
+        time: r.time,
+        side: r.side === "sell" ? "sell" : "buy",
+        quantity: r.quantity,
+        price: r.price,
+        currency: r.currency,
+      }));
     },
 
     searchSymbols: async (query: string) => {
