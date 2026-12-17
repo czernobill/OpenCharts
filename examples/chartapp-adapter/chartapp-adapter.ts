@@ -5,6 +5,7 @@ import type {
   MarketEvent,
   OpenChartsAdapter,
   Quote,
+  StorageDriver,
   SymbolSearchHit,
   Unsubscribe,
 } from "../../src/adapter/types.ts";
@@ -330,7 +331,41 @@ export function createChartappMarketData(options: ChartappOptions = {}): Chartap
   };
 }
 
-/** Read-only adapter: market data from the chartapp backend, no trading. */
+/**
+ * Drawings, chart templates and journal entries live in the backend's database, so they
+ * survive a cleared browser cache and are the same in every browser on this computer.
+ */
+export function createChartappStorage(options: ChartappOptions = {}): StorageDriver {
+  const base = options.baseUrl ?? "";
+  const doFetch = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
+  const url = (key: string) => `${base || location.origin}/api/storage/${encodeURIComponent(key)}`;
+  const send = async (key: string, init?: RequestInit): Promise<string | null> => {
+    const response = await doFetch(url(key), init);
+    if (!response.ok) throw new Error(`storage ${response.status} ${response.statusText}`);
+    const body = (await response.json()) as { value?: unknown };
+    return typeof body.value === "string" ? body.value : null;
+  };
+  const json = (method: string, body?: unknown): RequestInit => ({
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return {
+    get: (key) => send(key),
+    set: async (key, value) => {
+      await send(key, json("PUT", { value }));
+    },
+    remove: async (key) => {
+      await send(key, json("DELETE"));
+    },
+  };
+}
+
+/** Read-only adapter: market data and storage from the chartapp backend, no trading. */
 export function createChartappAdapter(options: ChartappOptions = {}): OpenChartsAdapter {
-  return { name: "chartapp", marketData: createChartappMarketData(options) };
+  return {
+    name: "chartapp",
+    marketData: createChartappMarketData(options),
+    storage: createChartappStorage(options),
+  };
 }

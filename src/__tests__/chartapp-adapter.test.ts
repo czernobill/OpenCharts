@@ -255,4 +255,30 @@ describe("adapter", () => {
     expect(adapter.name).toBe("chartapp");
     expect(adapter.trading).toBeUndefined();
   });
+
+  it("keeps drawings and templates in the backend", async () => {
+    const store = new Map<string, string>();
+    const key = (url: URL) => decodeURIComponent(url.pathname.replace("/api/storage/", ""));
+    const f = fakeFetch({
+      "GET /api/storage/oc_drawings_%5EGSPC": (url) =>
+        jsonResponse({ value: store.get(key(url)) ?? null }),
+      "PUT /api/storage/oc_drawings_%5EGSPC": (url, init) => {
+        const body = JSON.parse(String(init!.body)) as { value: string };
+        store.set(key(url), body.value);
+        return jsonResponse(body);
+      },
+      "DELETE /api/storage/oc_drawings_%5EGSPC": (url) => {
+        store.delete(key(url));
+        return jsonResponse({ value: null });
+      },
+    });
+    const { storage } = createChartappAdapter({ baseUrl: BASE, fetchImpl: f.impl });
+    expect(storage).toBeDefined();
+    expect(await storage!.get("oc_drawings_^GSPC")).toBeNull();
+    await storage!.set("oc_drawings_^GSPC", '[{"id":"line"}]');
+    expect(store.get("oc_drawings_^GSPC")).toBe('[{"id":"line"}]');
+    expect(await storage!.get("oc_drawings_^GSPC")).toBe('[{"id":"line"}]');
+    await storage!.remove("oc_drawings_^GSPC");
+    expect(await storage!.get("oc_drawings_^GSPC")).toBeNull();
+  });
 });
