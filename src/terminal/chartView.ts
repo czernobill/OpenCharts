@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { INDICATOR_REGISTRY, type IndicatorType } from "../lib/indicators.ts";
 import { safeStorage } from "../lib/safe-storage.ts";
+import { parseRange, type RangeSelection } from "./range.ts";
 
 /**
  * How the chart is drawn: candles or a line, linear or logarithmic price scale, which
@@ -21,6 +22,8 @@ export interface ChartView {
   /** Symbols drawn on top of the main chart, in percent from the first visible bar. */
   compare: string[];
   indicatorParams: IndicatorParams;
+  /** Visible time range: a preset button or a custom from/to; null = free scrolling. */
+  range: RangeSelection | null;
 }
 
 export const DEFAULT_VIEW: ChartView = {
@@ -30,6 +33,7 @@ export const DEFAULT_VIEW: ChartView = {
   euro: false,
   compare: [],
   indicatorParams: {},
+  range: null,
 };
 
 export const MAX_COMPARE = 8;
@@ -64,6 +68,7 @@ export function parseView(raw: string | null): ChartView {
       ? d.compare.filter((s): s is string => typeof s === "string").slice(0, MAX_COMPARE)
       : [],
     indicatorParams: params,
+    range: parseRange(d.range),
   };
 }
 

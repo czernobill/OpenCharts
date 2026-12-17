@@ -67,6 +67,7 @@ import { ObjectTreePanel } from "./ObjectTreePanel.tsx";
 import { useChallengeLevels } from "./useChallengeLevels.ts";
 import { useIndicators, type IndicatorReading } from "./useIndicators.ts";
 import { useChartStyle } from "./useChartStyle.ts";
+import { useVisibleRange } from "./useVisibleRange.ts";
 import { useChartView } from "../../terminal/chartView.ts";
 import { useNewsOverlay } from "./useNewsOverlay.ts";
 import { useSlTpDrag } from "./useSlTpDrag.ts";
@@ -1446,6 +1447,7 @@ export function ChartPanel({
     chartView.indicatorParams,
   );
   useChartStyle(chartRef, candleSeriesRef, chartData, selectedSymbol, timeframe, chartView);
+  useVisibleRange(chartRef, chartData, selectedSymbol, timeframe, chartView.range);
 
   // ── Replay trade event markers ─────────────────────────────
   useEffect(() => {

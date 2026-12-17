@@ -17,6 +17,7 @@ import { DOMPanel } from "./trading/DOMPanel.tsx";
 import { MarketClosedBanner } from "./trading/MarketClosedBanner.tsx";
 import { OrderPanel } from "./trading/OrderPanel.tsx";
 import { ReplayScrubber } from "./trading/ReplayScrubber.tsx";
+import { RangeBar } from "./trading/RangeBar.tsx";
 import { WatchlistPanel } from "./trading/WatchlistPanel.tsx";
 
 /**
@@ -249,6 +250,11 @@ export function TradingPage() {
               onClearIndicators={handleClearIndicators}
             />
           </div>
+
+          {/* Time range: preset buttons and from/to dates */}
+          {!replayCandles && (
+            <RangeBar timeframe={timeframe} onTimeframeChange={handleTimeframeChange} />
+          )}
 
           {/* Replay timeline scrubber — disabled until the feature is QA'd */}
           {REPLAY_ENABLED && isReplaying && activeAccountId != null && (
