@@ -277,14 +277,24 @@ export function createChartappMarketData(options: ChartappOptions = {}): Chartap
         `/api/bars?${new URLSearchParams({ symbol, interval: "1d", limit: "1" })}`,
       );
       const last = body.bars.at(-1);
-      return last ? { symbol, bid: last.close, ask: last.close, timestamp: last.time * 1000 } : null;
+      return last
+        ? { symbol, bid: last.close, ask: last.close, timestamp: last.time * 1000 }
+        : null;
     },
 
     getTrades: async (symbol: string) => {
       const rows = await call<
-        Array<{ time: number; side: string; quantity: number; price: number; currency: string }>
+        Array<{
+          id?: number;
+          time: number;
+          side: string;
+          quantity: number;
+          price: number;
+          currency: string;
+        }>
       >(`/api/trades?${new URLSearchParams({ symbol })}`);
       return rows.map((r) => ({
+        ...(typeof r.id === "number" ? { id: r.id } : {}),
         time: r.time,
         side: r.side === "sell" ? "sell" : "buy",
         quantity: r.quantity,

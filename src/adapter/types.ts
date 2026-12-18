@@ -109,6 +109,8 @@ export interface MarketDataSource {
 
 /** One of the user's own trades, for arrows on the chart. `time` = its day, 00:00 UTC. */
 export interface TradeMark {
+  /** The source's id, if it has one; keeps the trade's arrow drawing stable. */
+  id?: number;
   time: number;
   side: "buy" | "sell";
   quantity: number;

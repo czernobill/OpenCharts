@@ -199,10 +199,31 @@ function renderArrow(scope: BitmapCoordinatesRenderingScope, e: ResolvedEntry): 
   const b = toBitmap(scope, e.x2, e.y2);
   strokeLine(scope, a, b, e.d.color, e.d.width ?? LINE_WIDTH, dashFor(e.d.lineStyle));
   drawArrowhead(scope, a, b, e.d.color);
+  if (e.d.text) drawArrowLabel(scope, e, a, b);
   if (showHandles(e)) {
     drawHandle(scope, a, e.d.color);
     drawHandle(scope, b, e.d.color);
   }
+}
+
+/** Text at the arrow's tail, on the side away from the head (trade arrows). */
+function drawArrowLabel(
+  scope: BitmapCoordinatesRenderingScope,
+  e: ResolvedEntry,
+  tail: BPt,
+  head: BPt,
+) {
+  const ctx = scope.context;
+  const size = (e.d.fontSize ?? 11) * scope.verticalPixelRatio;
+  const gap = 4 * scope.verticalPixelRatio;
+  const below = tail.y >= head.y;
+  ctx.save();
+  ctx.font = textFont(e.d, size);
+  ctx.fillStyle = e.d.color;
+  ctx.textAlign = "center";
+  ctx.textBaseline = below ? "top" : "bottom";
+  ctx.fillText(e.d.text ?? "", tail.x, below ? tail.y + gap : tail.y - gap);
+  ctx.restore();
 }
 
 function drawArrowhead(

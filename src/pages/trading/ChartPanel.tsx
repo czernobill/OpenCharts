@@ -68,7 +68,6 @@ import { useChallengeLevels } from "./useChallengeLevels.ts";
 import { useIndicators, type IndicatorReading } from "./useIndicators.ts";
 import { useChartStyle } from "./useChartStyle.ts";
 import { useVisibleRange } from "./useVisibleRange.ts";
-import { buildTradeMarkers, useTrades } from "./useTradeMarkers.ts";
 import { LoadingIndicator } from "../../components/LoadingIndicator.tsx";
 import { useChartView, visibleIndicators } from "../../terminal/chartView.ts";
 import { useNewsOverlay } from "./useNewsOverlay.ts";
@@ -1457,16 +1456,11 @@ export function ChartPanel({
   useVisibleRange(chartRef, chartData, selectedSymbol, timeframe, chartView.range);
 
   // ── Replay trade event markers ─────────────────────────────
-  // …together with arrows for the user's own trades (chartapp).
-  const trades = useTrades(selectedSymbol);
-  const tradeMarkers = useMemo(
-    () => buildTradeMarkers(trades, chartData.map((c) => c.time as number)),
-    [trades, chartData],
-  );
+  // (The user's own trades are arrow drawings now, see tradeArrows.ts.)
   useEffect(() => {
     const series = candleSeriesRef.current;
     if (!series) return;
-    const markers: SeriesMarker<Time>[] = [...tradeMarkers];
+    const markers: SeriesMarker<Time>[] = [];
     for (const ev of replayTradeEvents ?? []) {
       const marker = buildReplayMarker(ev, timeframe);
       if (marker) markers.push(marker);
@@ -1477,7 +1471,7 @@ export function ChartPanel({
     return () => {
       series.setMarkers([]);
     };
-  }, [replayTradeEvents, timeframe, tradeMarkers]);
+  }, [replayTradeEvents, timeframe]);
 
   // ── Candle close countdown timer ───────────────────────────
   // Daily and weekly bars get no countdown; that is decided when rendering the

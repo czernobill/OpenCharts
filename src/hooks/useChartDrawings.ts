@@ -25,13 +25,16 @@ export function useChartDrawings(symbol: string, timeframe: string) {
   // matching and render as empty until the new set arrives. (The old code
   // cleared state from an effect, which cost an extra render and briefly
   // showed the wrong symbol's drawings.)
-  const [loaded, setLoaded] = useState<{ symbol: string; list: DrawingLine[] }>({
+  const [loaded, setLoaded] = useState<{ symbol: string; list: DrawingLine[]; ready: boolean }>({
     symbol,
     list: NO_DRAWINGS,
+    ready: false,
   });
   const drawings = loaded.symbol === symbol ? loaded.list : NO_DRAWINGS;
+  /** True once this symbol's saved drawings have arrived from the server. */
+  const drawingsReady = loaded.symbol === symbol && loaded.ready;
   const setDrawings = useCallback(
-    (list: DrawingLine[]) => setLoaded({ symbol, list }),
+    (list: DrawingLine[]) => setLoaded({ symbol, list, ready: true }),
     [symbol],
   );
   // Mirror of `drawings` so mutators can read current state synchronously
@@ -56,7 +59,7 @@ export function useChartDrawings(symbol: string, timeframe: string) {
         drawingsRef.current = sorted;
         undoStackRef.current = [];
         redoStackRef.current = [];
-        setLoaded({ symbol, list: sorted });
+        setLoaded({ symbol, list: sorted, ready: true });
       })
       .catch(() => {});
     return () => {
@@ -66,24 +69,33 @@ export function useChartDrawings(symbol: string, timeframe: string) {
 
   // ── Primitive applies (state + ref mirror + server, no history) ──
 
-  const applyAdd = useCallback((d: DrawingLine) => {
-    drawingsRef.current = sortByZ([...drawingsRef.current, d]);
-    setDrawings(drawingsRef.current);
-    api.chartDrawings.save(symbol, timeframe, d).catch(() => {});
-  }, [setDrawings, symbol, timeframe]);
+  const applyAdd = useCallback(
+    (d: DrawingLine) => {
+      drawingsRef.current = sortByZ([...drawingsRef.current, d]);
+      setDrawings(drawingsRef.current);
+      api.chartDrawings.save(symbol, timeframe, d).catch(() => {});
+    },
+    [setDrawings, symbol, timeframe],
+  );
 
   // The drawings POST endpoint upserts by drawingId, so edits reuse save().
-  const applyUpdate = useCallback((d: DrawingLine) => {
-    drawingsRef.current = sortByZ(drawingsRef.current.map((x) => (x.id === d.id ? d : x)));
-    setDrawings(drawingsRef.current);
-    api.chartDrawings.save(symbol, timeframe, d).catch(() => {});
-  }, [setDrawings, symbol, timeframe]);
+  const applyUpdate = useCallback(
+    (d: DrawingLine) => {
+      drawingsRef.current = sortByZ(drawingsRef.current.map((x) => (x.id === d.id ? d : x)));
+      setDrawings(drawingsRef.current);
+      api.chartDrawings.save(symbol, timeframe, d).catch(() => {});
+    },
+    [setDrawings, symbol, timeframe],
+  );
 
-  const applyRemove = useCallback((id: string) => {
-    drawingsRef.current = drawingsRef.current.filter((x) => x.id !== id);
-    setDrawings(drawingsRef.current);
-    api.chartDrawings.remove(id).catch(() => {});
-  }, [setDrawings]);
+  const applyRemove = useCallback(
+    (id: string) => {
+      drawingsRef.current = drawingsRef.current.filter((x) => x.id !== id);
+      setDrawings(drawingsRef.current);
+      api.chartDrawings.remove(id).catch(() => {});
+    },
+    [setDrawings],
+  );
 
   const pushHistory = useCallback((op: HistoryOp) => {
     undoStackRef.current.push(op);
@@ -128,6 +140,14 @@ export function useChartDrawings(symbol: string, timeframe: string) {
     api.chartDrawings.clear(symbol).catch(() => {});
   }, [pushHistory, setDrawings, symbol]);
 
+  /** Adds drawings the app creates itself (trade arrows) without an undo step. */
+  const seedDrawings = useCallback(
+    (list: DrawingLine[]) => {
+      for (const d of list) applyAdd(d);
+    },
+    [applyAdd],
+  );
+
   // ── Undo / redo ──
 
   const revertOp = useCallback(
@@ -164,5 +184,15 @@ export function useChartDrawings(symbol: string, timeframe: string) {
     undoStackRef.current.push(op);
   }, [replayOp]);
 
-  return { drawings, addDrawing, updateDrawing, removeDrawing, clearDrawings, undo, redo };
+  return {
+    drawings,
+    drawingsReady,
+    seedDrawings,
+    addDrawing,
+    updateDrawing,
+    removeDrawing,
+    clearDrawings,
+    undo,
+    redo,
+  };
 }

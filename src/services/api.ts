@@ -83,37 +83,50 @@ async function writeJSON(key: string, value: unknown): Promise<void> {
 const DRAW_KEY = (symbol: string) => `oc_drawings_${symbol}`;
 const JOURNAL_KEY = "oc_journal_entries";
 
+// Every change reads the stored list and writes it back, so changes run one after the
+// other; otherwise two quick saves would each write a list without the other's drawing.
+let drawingWrites: Promise<unknown> = Promise.resolve();
+function serialDrawingWrite<T>(change: () => Promise<T>): Promise<T> {
+  const run = drawingWrites.then(change, change);
+  drawingWrites = run.catch(() => undefined);
+  return run;
+}
+
 const chartDrawings = {
   list: async (symbol: string): Promise<DrawingLine[]> => {
     const list = await readJSON<DrawingLine[]>(DRAW_KEY(symbol), []);
     return Array.isArray(list) ? list : [];
   },
-  save: async (symbol: string, _timeframe: string, drawing: DrawingLine) => {
-    const list = (await chartDrawings.list(symbol)).filter((d) => d.id !== drawing.id);
-    list.push(drawing);
-    await writeJSON(DRAW_KEY(symbol), list);
-    return { saved: true };
-  },
-  remove: async (drawingId: string) => {
-    // Drawing ids are unique across symbols, so the owning list is unknown
-    // without checking each one.
-    const symbols = await api.getSymbols();
-    for (const symbol of symbols) {
-      const list = await chartDrawings.list(symbol.name);
-      if (list.some((d) => d.id === drawingId)) {
-        await writeJSON(
-          DRAW_KEY(symbol.name),
-          list.filter((d) => d.id !== drawingId),
-        );
-      }
-    }
-    return { deleted: true };
-  },
-  clear: async (symbol: string) => {
-    await writeJSON(DRAW_KEY(symbol), []);
-    return { cleared: true };
-  },
+  save: (symbol: string, _timeframe: string, drawing: DrawingLine) =>
+    serialDrawingWrite(async () => {
+      const list = (await chartDrawings.list(symbol)).filter((d) => d.id !== drawing.id);
+      list.push(drawing);
+      await writeJSON(DRAW_KEY(symbol), list);
+      return { saved: true };
+    }),
+  remove: (drawingId: string) => serialDrawingWrite(() => removeDrawingEverywhere(drawingId)),
+  clear: (symbol: string) =>
+    serialDrawingWrite(async () => {
+      await writeJSON(DRAW_KEY(symbol), []);
+      return { cleared: true };
+    }),
 };
+
+async function removeDrawingEverywhere(drawingId: string) {
+  // Drawing ids are unique across symbols, so the owning list is unknown
+  // without checking each one.
+  const symbols = await api.getSymbols();
+  for (const symbol of symbols) {
+    const list = await chartDrawings.list(symbol.name);
+    if (list.some((d) => d.id === drawingId)) {
+      await writeJSON(
+        DRAW_KEY(symbol.name),
+        list.filter((d) => d.id !== drawingId),
+      );
+    }
+  }
+  return { deleted: true };
+}
 
 // ── Derived responses ─────────────────────────────────────
 
@@ -220,8 +233,7 @@ export const api = {
   getMarketDataHealth: () => Promise.resolve({ status: "ok" as const }),
 
   /** No calendar provider in the contract; hosts render their own if they have one. */
-  getEconomicCalendar: (_currencies: string[], _from?: string, _to?: string) =>
-    Promise.resolve([]),
+  getEconomicCalendar: (_currencies: string[], _from?: string, _to?: string) => Promise.resolve([]),
 
   // ── Accounts ──
   // These are `async` so a missing gateway (or a throwing one) rejects rather
@@ -235,8 +247,7 @@ export const api = {
   },
 
   // ── Trading ──
-  getPositions: async (accountId: string): Promise<Position[]> =>
-    trading().getPositions(accountId),
+  getPositions: async (accountId: string): Promise<Position[]> => trading().getPositions(accountId),
   getOrders: async (accountId: string, status?: string): Promise<Order[]> =>
     trading().getOrders(accountId, status),
   getClosedPositions: async (accountId: string, page = 1) =>

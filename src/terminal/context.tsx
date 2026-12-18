@@ -1,5 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useTrades } from "../pages/trading/useTradeMarkers.ts";
+import { toArrowBar, useTradeArrows } from "../pages/trading/tradeArrows.ts";
 import { useIsFeedConnected } from "../components/ConnectionIndicator.tsx";
 import {
   TerminalContext,
@@ -168,6 +170,8 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
   const [drawingTool, setDrawingTool] = useState<DrawingTool>("none");
   const {
     drawings,
+    drawingsReady,
+    seedDrawings,
     addDrawing,
     updateDrawing,
     removeDrawing,
@@ -177,9 +181,7 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
   } = useChartDrawings(selectedSymbol, timeframe);
 
   // ── Trading preferences
-  const [oneClick, setOneClick] = useState(
-    () => safeStorage.getItem("oneClickTrading") === "true",
-  );
+  const [oneClick, setOneClick] = useState(() => safeStorage.getItem("oneClickTrading") === "true");
   const toggleOneClick = useCallback(() => {
     setOneClick((prev) => {
       const next = !prev;
@@ -302,14 +304,34 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
     [],
   );
   const [deepenedFor, setDeepenedFor] = useState<string | null>(null);
-  const candleLimit =
-    deepenedFor === chartKey ? deepLimitFor(timeframe) : firstPaintCandleLimit;
+  const candleLimit = deepenedFor === chartKey ? deepLimitFor(timeframe) : firstPaintCandleLimit;
   useEffect(() => {
     const timer = window.setTimeout(() => setDeepenedFor(chartKey), 400);
     return () => window.clearTimeout(timer);
   }, [chartKey]);
 
-  const { data: candles = [] } = useCandles(selectedSymbol, timeframe, candleLimit, replayVersion);
+  const { data: candles = [], isPlaceholderData: candlesArePlaceholder } = useCandles(
+    selectedSymbol,
+    timeframe,
+    candleLimit,
+    replayVersion,
+  );
+
+  // The user's own trades (chartapp) appear once as movable arrow drawings.
+  const trades = useTrades(selectedSymbol);
+  const arrowBars = useMemo(
+    () => (candlesArePlaceholder ? null : candles.map(toArrowBar)),
+    [candles, candlesArePlaceholder],
+  );
+  useTradeArrows({
+    symbol: selectedSymbol,
+    timeframe,
+    trades,
+    bars: arrowBars,
+    drawings,
+    drawingsReady,
+    seed: seedDrawings,
+  });
   const { replayCandles, replayTradeEvents } = useReplayChartData(activeAccountId);
   useReplayPlayback(activeAccountId ?? "");
 
@@ -428,9 +450,7 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
     [symbolInfo, selectedSymbol],
   );
   const isDark =
-    typeof document === "undefined"
-      ? true
-      : !document.documentElement.classList.contains("light");
+    typeof document === "undefined" ? true : !document.documentElement.classList.contains("light");
 
   const value: TerminalContextValue = {
     selectedSymbol,

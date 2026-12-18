@@ -194,7 +194,7 @@ describe("market data source", () => {
     });
     const md = createChartappMarketData({ baseUrl: BASE, fetchImpl: f.impl });
     expect(await md.getTrades("NOW")).toEqual([
-      { time: 1770595200, side: "buy", quantity: 6, price: 85.1, currency: "EUR" },
+      { id: 1, time: 1770595200, side: "buy", quantity: 6, price: 85.1, currency: "EUR" },
     ]);
   });
 
