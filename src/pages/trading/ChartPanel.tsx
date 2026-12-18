@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { isHyperliquidMode } from "../../hyperliquid/ui/mode.ts";
+import { getBoxSelectModifier, useBoxSelectModifier } from "../../terminal/drawingShortcuts.ts";
 import {
   type CandlestickData,
   ColorType,
@@ -1270,6 +1271,11 @@ export function ChartPanel({
     drawingToolRef.current = drawingTool;
     drawingManagerRef.current?.setTool(drawingTool);
   }, [drawingTool]);
+  // Key for the selection box (Ctrl by default), changeable in the shortcuts dialog.
+  const boxSelectModifier = useBoxSelectModifier();
+  useEffect(() => {
+    drawingManagerRef.current?.setBoxSelectModifier(boxSelectModifier);
+  }, [boxSelectModifier]);
   useEffect(() => {
     drawingsRef.current = visibleDrawings;
     drawingManagerRef.current?.setDrawings(visibleDrawings);
@@ -1669,6 +1675,7 @@ export function ChartPanel({
     drawingManager.setDrawings(drawingsRef.current);
     drawingManager.setTool(drawingToolRef.current);
     drawingManager.setMagnetMode(magnetRef.current);
+    drawingManager.setBoxSelectModifier(getBoxSelectModifier());
     drawingManager.setStyleDefaults(styleDefaultsRef.current);
     drawingManager.setStayInDrawingMode(stayInModeRef.current);
     drawingManagerRef.current = drawingManager;

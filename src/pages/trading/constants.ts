@@ -145,12 +145,13 @@ export type DrawingTool =
   | "position"
   | "long-position"
   | "short-position"
-  | "measure";
+  | "measure"
+  | "select";
 
 /** Stored drawing kinds (excludes placement-only aliases). */
 export type DrawingType = Exclude<
   DrawingTool,
-  "none" | "ray" | "extended" | "long-position" | "short-position" | "measure"
+  "none" | "ray" | "extended" | "long-position" | "short-position" | "measure" | "select"
 >;
 
 export type DrawingLineStyle = "solid" | "dashed" | "dotted";

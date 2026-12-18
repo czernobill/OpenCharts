@@ -5,6 +5,7 @@ import type {
   DrawingType,
   MagnetMode,
 } from "../../../pages/trading/constants";
+import { type BoxSelectModifier, boxModifierHeld, drawingsInBox } from "./box-select";
 import { DrawingsPrimitive } from "./drawings-primitive";
 import { dist, type Pt, snapAngle } from "./geometry";
 import { hitTest } from "./hit-test";
@@ -154,6 +155,10 @@ export class DrawingToolsManager {
   private placing: PlacingState | null = null;
   private drag: DragState | null = null;
   private selectedIds: string[] = [];
+  /** Selection box being dragged (pane pixels); `additive` keeps the earlier selection. */
+  private box: { startX: number; startY: number; x: number; y: number; additive: boolean } | null =
+    null;
+  private boxModifier: BoxSelectModifier = "ctrl";
   private hoveredId: string | null = null;
   private magnetMode: MagnetMode = "none";
   private stayInMode = false;
@@ -217,6 +222,11 @@ export class DrawingToolsManager {
     this.tool = tool;
     this.cancelPlacement();
     this.applyCursor(null);
+  }
+
+  /** Key that turns a drag over empty chart space into a selection box. */
+  setBoxSelectModifier(mod: BoxSelectModifier): void {
+    this.boxModifier = mod;
   }
 
   setMagnetMode(mode: MagnetMode): void {
@@ -365,6 +375,15 @@ export class DrawingToolsManager {
     const pos = this.eventPos(e);
     if (!pos) return;
     this.clearMeasure();
+    if (
+      this.tool === "select" ||
+      (this.tool === "none" &&
+        boxModifierHeld(e, this.boxModifier) &&
+        !hitTest(this.resolveAll(), pos))
+    ) {
+      this.startBox(pos, e, this.tool !== "select");
+      return;
+    }
     if (this.tool !== "none") {
       this.placementStart(pos, e);
       return;
@@ -373,6 +392,10 @@ export class DrawingToolsManager {
   };
 
   private handleMouseMove = (e: MouseEvent): void => {
+    if (this.box) {
+      this.moveBox(e);
+      return;
+    }
     const pos = this.eventPos(e);
     if (this.drag) {
       if (pos) this.dragMove(pos, e.shiftKey);
@@ -390,6 +413,10 @@ export class DrawingToolsManager {
   };
 
   private handleMouseUp = (e: MouseEvent): void => {
+    if (this.box) {
+      this.finishBox();
+      return;
+    }
     if (this.drag) {
       this.endDrag();
       return;
@@ -633,6 +660,10 @@ export class DrawingToolsManager {
 
   private handleEscape(): void {
     this.clearMeasure();
+    if (this.box) {
+      this.box = null;
+      this.primitive.setPreview(null);
+    }
     if (this.tool !== "none") {
       this.tool = "none";
       this.cancelPlacement();
@@ -641,6 +672,55 @@ export class DrawingToolsManager {
       return;
     }
     this.select([]);
+  }
+
+  // ── Selection box ──────────────────────────────────────────────────
+
+  private startBox(pos: Pt, e: MouseEvent, additive: boolean): void {
+    e.preventDefault();
+    e.stopPropagation(); // keep the chart from panning
+    this.box = { startX: pos.x, startY: pos.y, x: pos.x, y: pos.y, additive };
+  }
+
+  private moveBox(e: MouseEvent): void {
+    const box = this.box!;
+    const rect = this.container.getBoundingClientRect();
+    const paneWidth = this.chart.timeScale().width();
+    const paneHeight = rect.height - this.chart.timeScale().height();
+    box.x = Math.min(Math.max(e.clientX - rect.left, 0), paneWidth);
+    box.y = Math.min(Math.max(e.clientY - rect.top, 0), paneHeight);
+    const a = this.toPoint({ x: box.startX, y: box.startY });
+    const b = this.toPoint({ x: box.x, y: box.y });
+    if (!a || !b) return;
+    this.primitive.setPreview({
+      id: "selection-box",
+      type: "rectangle",
+      color: "#2196F3",
+      width: 1,
+      lineStyle: "dashed",
+      fillOpacity: 0.08,
+      price: a.price,
+      time: a.time,
+      price2: b.price,
+      time2: b.time,
+    });
+  }
+
+  private finishBox(): void {
+    const box = this.box!;
+    this.box = null;
+    this.primitive.setPreview(null);
+    const tiny = Math.abs(box.x - box.startX) < 4 && Math.abs(box.y - box.startY) < 4;
+    const ids = tiny
+      ? []
+      : drawingsInBox(this.resolveAll(), { x1: box.startX, y1: box.startY, x2: box.x, y2: box.y });
+    this.select(box.additive ? [...new Set([...this.selectedIds, ...ids])] : ids);
+    if (this.tool === "select") {
+      // One box per click on the tool; afterwards the selection can be moved or deleted.
+      this.tool = "none";
+      this.applyCursor(null);
+      this.cb.onToolFinished();
+    }
   }
 
   // ── Placement ──────────────────────────────────────────────────────

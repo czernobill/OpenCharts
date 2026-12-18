@@ -4,6 +4,7 @@ import {
   ArrowUpDown,
   FlipVertical2,
   Split,
+  SquareDashedMousePointer,
   TriangleRight,
   ArrowRight,
   ArrowUpRight,
@@ -26,6 +27,7 @@ import type { DrawingTool } from "./constants.ts";
 
 /** The drawing tools in the toolbar menu; `shortcut` is the built-in Alt key, if any. */
 export const DRAWING_TOOLS = [
+  { tool: "select" as const, icon: SquareDashedMousePointer, label: "Selection Box", shortcut: "" },
   {
     tool: "horizontal" as const,
     icon: Minus,

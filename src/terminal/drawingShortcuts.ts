@@ -1,5 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { safeStorage } from "../lib/safe-storage.ts";
+import type { BoxSelectModifier } from "../lib/chart-plugins/drawing-tools/box-select.ts";
 import type { DrawingTool } from "../pages/trading/constants.ts";
 
 /**
@@ -125,7 +126,37 @@ export function setDrawingShortcut(tool: DrawingTool, combo: string | null): Set
 }
 
 export function resetDrawingShortcuts(): void {
+  setBoxSelectModifier(DEFAULT_BOX_MODIFIER);
   save({ ...DEFAULT_SHORTCUTS });
+}
+
+// ── Selection box: the key held while dragging over empty chart space ──
+
+const BOX_KEY = "oc_box_select_modifier";
+export const DEFAULT_BOX_MODIFIER: BoxSelectModifier = "ctrl";
+const BOX_MODIFIERS: readonly BoxSelectModifier[] = ["ctrl", "shift", "alt", "off"];
+
+function readBoxModifier(): BoxSelectModifier {
+  const v = safeStorage.getItem(BOX_KEY);
+  return BOX_MODIFIERS.includes(v as BoxSelectModifier)
+    ? (v as BoxSelectModifier)
+    : DEFAULT_BOX_MODIFIER;
+}
+
+let boxModifier: BoxSelectModifier = readBoxModifier();
+
+export function getBoxSelectModifier(): BoxSelectModifier {
+  return boxModifier;
+}
+
+export function setBoxSelectModifier(mod: BoxSelectModifier): void {
+  boxModifier = mod;
+  safeStorage.setItem(BOX_KEY, mod);
+  for (const l of [...listeners]) l();
+}
+
+export function useBoxSelectModifier(): BoxSelectModifier {
+  return useSyncExternalStore(subscribe, getBoxSelectModifier, getBoxSelectModifier);
 }
 
 function subscribe(l: () => void): () => void {

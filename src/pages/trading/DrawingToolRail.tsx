@@ -5,6 +5,7 @@ import {
   FlipVertical2,
   Redo2,
   Split,
+  SquareDashedMousePointer,
   TriangleRight,
   Undo2,
   ArrowRight,
@@ -242,6 +243,15 @@ export function DrawingToolRail({
         active={drawingTool === "none"}
         onClick={() => {
           onDrawingTool("none");
+          setOpenGroup(null);
+        }}
+      />
+      <RailButton
+        icon={SquareDashedMousePointer}
+        title="Selection box (or hold Ctrl and drag)"
+        active={drawingTool === "select"}
+        onClick={() => {
+          onDrawingTool(drawingTool === "select" ? "none" : "select");
           setOpenGroup(null);
         }}
       />

@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { cn } from "../../lib/utils.ts";
+import type { BoxSelectModifier } from "../../lib/chart-plugins/drawing-tools/box-select.ts";
 import {
   comboFromEvent,
   formatCombo,
   resetDrawingShortcuts,
+  setBoxSelectModifier,
   setDrawingShortcut,
+  useBoxSelectModifier,
   useDrawingShortcuts,
 } from "../../terminal/drawingShortcuts.ts";
 import type { DrawingTool } from "./constants.ts";
@@ -19,6 +22,7 @@ const labelOf = (tool: DrawingTool) => DRAWING_TOOLS.find((t) => t.tool === tool
  */
 export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   const shortcuts = useDrawingShortcuts();
+  const boxModifier = useBoxSelectModifier();
   const [recording, setRecording] = useState<DrawingTool | null>(null);
   const [note, setNote] = useState("");
 
@@ -108,6 +112,20 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
             </div>
           ))}
         </div>
+        <label className="flex items-center gap-2 px-3 py-1 border-t border-border">
+          <span className="flex-1">Selection box: hold and drag</span>
+          <select
+            aria-label="Selection box key"
+            value={boxModifier}
+            onChange={(e) => setBoxSelectModifier(e.target.value as BoxSelectModifier)}
+            className="min-w-[84px] px-1 py-0.5 rounded border border-border bg-card text-xs"
+          >
+            <option value="ctrl">Ctrl</option>
+            <option value="shift">Shift</option>
+            <option value="alt">Alt</option>
+            <option value="off">Off</option>
+          </select>
+        </label>
         <div className="min-h-[20px] px-3 text-[11px] text-amber-500" role="status">
           {note}
         </div>
