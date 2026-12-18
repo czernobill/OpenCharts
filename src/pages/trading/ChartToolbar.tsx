@@ -51,6 +51,8 @@ import { ChartTemplatesMenu } from "./ChartTemplatesMenu.tsx";
 import { isHyperliquidMode } from "../../hyperliquid/ui/mode.ts";
 import { getAdapter, hasAdapter, isReadOnly } from "../../adapter/registry.ts";
 import { IndicatorParamsEditor } from "./IndicatorParamsEditor.tsx";
+import { IndicatorsEyeButton } from "./IndicatorsEyeButton.tsx";
+import { useDismiss } from "../../hooks/useDismiss.ts";
 import { ChartViewControls } from "./ChartViewControls.tsx";
 import { ReplayHUD } from "./ReplayHUD.tsx";
 import { getPipDigits } from "./utils.ts";
@@ -141,6 +143,12 @@ export function ChartToolbar({
   onToggleStayInDrawingMode,
 }: ChartToolbarProps) {
   const [showSymbolSearch, setShowSymbolSearch] = useState(false);
+  const symbolRef = useRef<HTMLDivElement>(null);
+  const indicatorRef = useRef<HTMLDivElement>(null);
+  useDismiss(symbolRef, showSymbolSearch, () => setShowSymbolSearch(false));
+  useDismiss(indicatorRef, showIndicatorMenu, () => {
+    if (showIndicatorMenu) onToggleIndicatorMenu();
+  });
   const [symbolFilter, setSymbolFilter] = useState("");
 
   const filteredSymbols = symbols.filter(
@@ -159,7 +167,7 @@ export function ChartToolbar({
   return (
     <div className="flex items-center gap-1 px-2 py-1 border-b border-border bg-card text-xs shrink-0 overflow-x-auto md:overflow-visible flex-nowrap md:flex-wrap no-scrollbar">
       {/* Symbol Selector — TradingView style */}
-      <div className="relative shrink-0">
+      <div ref={symbolRef} className="relative shrink-0">
         <button
           onClick={() => setShowSymbolSearch((v) => !v)}
           className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md hover:bg-secondary font-bold text-sm tracking-tight"
@@ -327,9 +335,9 @@ export function ChartToolbar({
 
       <div className="h-4 border-l border-border mx-1 hidden md:block" />
 
-      {/* Indicators */}
+      {/* Indicators, with the eye that hides or shows them all */}
       {
-        <div className="relative hidden md:block">
+        <div ref={indicatorRef} className="relative hidden md:flex items-center gap-0.5">
           <button
             onClick={onToggleIndicatorMenu}
             className={cn(
@@ -347,6 +355,7 @@ export function ChartToolbar({
               </span>
             )}
           </button>
+          <IndicatorsEyeButton activeCount={activeIndicators.length} />
 
           {showIndicatorMenu && (
             <div className="absolute top-full left-0 z-50 mt-1 w-64 bg-card border border-border rounded-lg shadow-xl p-2 space-y-0.5">

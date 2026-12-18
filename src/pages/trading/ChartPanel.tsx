@@ -70,7 +70,7 @@ import { useChartStyle } from "./useChartStyle.ts";
 import { useVisibleRange } from "./useVisibleRange.ts";
 import { buildTradeMarkers, useTrades } from "./useTradeMarkers.ts";
 import { LoadingIndicator } from "../../components/LoadingIndicator.tsx";
-import { useChartView } from "../../terminal/chartView.ts";
+import { useChartView, visibleIndicators } from "../../terminal/chartView.ts";
 import { useNewsOverlay } from "./useNewsOverlay.ts";
 import { useSlTpDrag } from "./useSlTpDrag.ts";
 import {
@@ -1440,11 +1440,16 @@ export function ChartPanel({
   );
 
   const chartView = useChartView();
+  // The eye in the toolbar hides all indicators; the chart then takes their room.
+  const shownIndicators = useMemo(
+    () => visibleIndicators(activeIndicators, chartView.indicatorsHidden),
+    [activeIndicators, chartView.indicatorsHidden],
+  );
   const indicatorReadings = useIndicators(
     chartRef,
     candleSeriesRef,
     chartData,
-    activeIndicators,
+    shownIndicators,
     isDark,
     chartView.indicatorParams,
   );

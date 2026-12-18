@@ -11,7 +11,7 @@ import {
 } from "lightweight-charts";
 import { positionsLine } from "../helpers/dimensions/positions";
 
-class CrosshairHighlightPaneRenderer implements ISeriesPrimitivePaneRenderer {
+export class CrosshairHighlightPaneRenderer implements ISeriesPrimitivePaneRenderer {
   _data: CrosshairHighlightData;
 
   constructor(data: CrosshairHighlightData) {
@@ -29,6 +29,15 @@ class CrosshairHighlightPaneRenderer implements ISeriesPrimitivePaneRenderer {
       );
       ctx.fillStyle = this._data.color;
       ctx.fillRect(crosshairPos.position, 0, crosshairPos.length, scope.bitmapSize.height);
+      // Horizontal band through the cursor's price, as thick as the vertical one.
+      if (this._data.yVisible) {
+        const row = positionsLine(
+          this._data.y,
+          scope.verticalPixelRatio,
+          crosshairPos.length / scope.horizontalPixelRatio,
+        );
+        ctx.fillRect(0, row.position, scope.bitmapSize.width, row.length);
+      }
     });
   }
 }
@@ -54,6 +63,9 @@ class CrosshairHighlightPaneView implements ISeriesPrimitivePaneView {
 
 interface CrosshairHighlightData {
   x: number;
+  /** Cursor height in the pane; drawn as a horizontal band when yVisible. */
+  y: number;
+  yVisible: boolean;
   visible: boolean;
   color: string;
   barSpacing: number;
@@ -72,6 +84,8 @@ export class CrosshairHighlightPrimitive implements ISeriesPrimitive<Time> {
   _paneViews: CrosshairHighlightPaneView[];
   _data: CrosshairHighlightData = {
     x: 0,
+    y: 0,
+    yVisible: false,
     visible: false,
     color: "rgba(0, 0, 0, 0.2)",
     barSpacing: 6,
@@ -154,6 +168,8 @@ export class CrosshairHighlightPrimitive implements ISeriesPrimitive<Time> {
     if (!logical || !chart) {
       this.setData({
         x: 0,
+        y: 0,
+        yVisible: false,
         visible: false,
         color: this.currentColor(),
         barSpacing: this._barSpacing(),
@@ -163,6 +179,8 @@ export class CrosshairHighlightPrimitive implements ISeriesPrimitive<Time> {
     const coordinate = chart.timeScale().logicalToCoordinate(logical);
     this.setData({
       x: coordinate ?? 0,
+      y: param.point?.y ?? 0,
+      yVisible: param.point !== undefined,
       visible: coordinate !== null,
       color: this.currentColor(),
       barSpacing: this._barSpacing(),

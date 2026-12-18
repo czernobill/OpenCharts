@@ -24,6 +24,8 @@ export interface ChartView {
   indicatorParams: IndicatorParams;
   /** Visible time range: a preset button or a custom from/to; null = free scrolling. */
   range: RangeSelection | null;
+  /** All indicators switched off at once (the eye); the selection itself stays. */
+  indicatorsHidden: boolean;
 }
 
 export const DEFAULT_VIEW: ChartView = {
@@ -34,6 +36,7 @@ export const DEFAULT_VIEW: ChartView = {
   compare: [],
   indicatorParams: {},
   range: null,
+  indicatorsHidden: false,
 };
 
 export const MAX_COMPARE = 8;
@@ -69,6 +72,7 @@ export function parseView(raw: string | null): ChartView {
       : [],
     indicatorParams: params,
     range: parseRange(d.range),
+    indicatorsHidden: bool(d.indicatorsHidden, false),
   };
 }
 
@@ -98,6 +102,11 @@ function subscribe(listener: () => void): () => void {
 
 export function useChartView(): ChartView {
   return useSyncExternalStore(subscribe, getChartView, getChartView);
+}
+
+/** The indicators to draw: none while the eye is closed. */
+export function visibleIndicators<T>(active: readonly T[], hidden: boolean): T[] {
+  return hidden ? [] : [...active];
 }
 
 // ── Comparisons ───────────────────────────────────────────

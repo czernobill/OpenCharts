@@ -9,6 +9,7 @@ import {
 } from "../../hooks/useChartPreferences.ts";
 import type { IndicatorType } from "../../lib/indicators.ts";
 import { cn } from "../../lib/utils.ts";
+import { useDismiss } from "../../hooks/useDismiss.ts";
 import {
   type ChartTemplate,
   type ChartTemplateContent,
@@ -248,6 +249,8 @@ export function ChartTemplatesMenu(props: ChartTemplatesMenuProps) {
   const { templates, save, remove } = useChartTemplates();
   const [open, setOpen] = useState(false);
   const [manageMode, setManageMode] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useDismiss(rootRef, open, () => setOpen(false));
 
   const activeName = prefs.activeChartTemplate;
   const autosave = prefs.chartTemplateAutosave;
@@ -283,7 +286,7 @@ export function ChartTemplatesMenu(props: ChartTemplatesMenuProps) {
   };
 
   return (
-    <div className="relative hidden md:block">
+    <div ref={rootRef} className="relative hidden md:block">
       <button
         onClick={() => setOpen((v) => !v)}
         title="Chart layout templates"

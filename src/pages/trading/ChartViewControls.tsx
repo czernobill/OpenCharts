@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useDismiss } from "../../hooks/useDismiss.ts";
 import { useQueryClient } from "@tanstack/react-query";
 import { getAdapter, hasAdapter } from "../../adapter/registry.ts";
 import type { SymbolSearchHit } from "../../adapter/types.ts";
@@ -47,6 +48,8 @@ export function ChartViewControls({ symbol }: { symbol: string }) {
   const qc = useQueryClient();
   const source = hasAdapter() ? getAdapter().marketData : null;
   const [menuOpen, setMenuOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useDismiss(rootRef, menuOpen, () => setMenuOpen(false));
 
   const setPrice = (patch: Pick<Partial<ChartView>, "dividends" | "euro">) => {
     updateChartView(patch);
@@ -57,7 +60,7 @@ export function ChartViewControls({ symbol }: { symbol: string }) {
   const others = view.compare.filter((s) => s !== symbol);
 
   return (
-    <div className="hidden md:flex items-center gap-0.5 relative">
+    <div ref={rootRef} className="hidden md:flex items-center gap-0.5 relative">
       <Toggle
         active={view.style === "line"}
         label={view.style === "line" ? "Line" : "Candles"}
