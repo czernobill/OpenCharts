@@ -71,6 +71,9 @@ export interface TerminalContextValue {
   removeDrawing: (id: string) => void;
   clearDrawings: () => void;
   undoDrawing: () => void;
+  /** Whether there is a drawing change to undo / redo (greys out the rail buttons). */
+  canUndoDrawing: boolean;
+  canRedoDrawing: boolean;
   redoDrawing: () => void;
 
   // Account and trading

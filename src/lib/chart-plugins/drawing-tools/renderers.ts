@@ -82,6 +82,10 @@ export function renderEntry(
   e: ResolvedEntry,
   info: DrawCtxInfo,
 ): void {
+  if (e.shape) {
+    renderShape(scope, e);
+    return;
+  }
   switch (e.d.type) {
     case "trendline":
       renderTrendline(scope, e);
@@ -122,6 +126,70 @@ export function renderEntry(
     default:
       break;
   }
+}
+
+// ── Channel / range tools (shapes.ts) ────────────────────────────────────────
+
+function renderShape(scope: BitmapCoordinatesRenderingScope, e: ResolvedEntry): void {
+  const s = e.shape!;
+  const ctx = scope.context;
+  const isRange = e.d.type === "pricerange" || e.d.type === "daterange";
+  if (s.fill && s.fill.length > 2) {
+    const pts = s.fill.map((q) => toBitmap(scope, q.x, q.y));
+    ctx.save();
+    ctx.fillStyle = hexToRgba(
+      e.d.fillColor ?? e.d.color,
+      e.d.fillOpacity ?? (isRange ? 0.12 : 0.1),
+    );
+    ctx.beginPath();
+    ctx.moveTo(pts[0]!.x, pts[0]!.y);
+    for (const q of pts.slice(1)) ctx.lineTo(q.x, q.y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  const width = e.d.width ?? (isRange ? 1.5 : LINE_WIDTH);
+  for (const seg of s.segments) {
+    const a = toBitmap(scope, seg.a.x, seg.a.y);
+    const b = toBitmap(scope, seg.b.x, seg.b.y);
+    const dash = seg.dashed ? [4, 4] : dashFor(e.d.lineStyle);
+    strokeLine(scope, a, b, e.d.color, seg.dashed ? 1 : width, dash);
+    if (seg.arrow) drawArrowhead(scope, a, b, e.d.color);
+  }
+  for (const l of s.labels) drawShapeLabel(scope, l, e.d.color);
+  if (showHandles(e)) {
+    for (const h of s.handles) drawHandle(scope, toBitmap(scope, h.x, h.y), e.d.color);
+  }
+}
+
+function drawShapeLabel(
+  scope: BitmapCoordinatesRenderingScope,
+  l: { x: number; y: number; text: string; place: "right" | "above" | "below" },
+  color: string,
+): void {
+  const ctx = scope.context;
+  const hpr = scope.horizontalPixelRatio;
+  const vpr = scope.verticalPixelRatio;
+  const at = toBitmap(scope, l.x, l.y);
+  ctx.save();
+  ctx.font = `${Math.round(11 * vpr)}px sans-serif`;
+  const w = ctx.measureText(l.text).width;
+  const pad = 4 * hpr;
+  const h = 16 * vpr;
+  let bx = at.x + 6 * hpr;
+  let by = at.y - h / 2;
+  if (l.place !== "right") {
+    bx = at.x - w / 2 - pad;
+    by = l.place === "above" ? at.y - h - 6 * vpr : at.y + 6 * vpr;
+  }
+  ctx.fillStyle = "rgba(20, 24, 35, 0.85)";
+  ctx.beginPath();
+  ctx.roundRect(bx, by, w + pad * 2, h, 3 * hpr);
+  ctx.fill();
+  ctx.fillStyle = color;
+  ctx.textBaseline = "middle";
+  ctx.fillText(l.text, bx + pad, by + h / 2);
+  ctx.restore();
 }
 
 // ── Parity tools: vertical / channel / shapes / text ─────────────────────────

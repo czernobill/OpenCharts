@@ -251,7 +251,17 @@ function ExtendToggles({
   );
 }
 
-const FILLABLE = new Set(["rectangle", "ellipse", "triangle", "channel"]);
+const FILLABLE = new Set([
+  "rectangle",
+  "ellipse",
+  "triangle",
+  "channel",
+  "flattop",
+  "disjoint",
+  "mirror",
+  "pricerange",
+  "daterange",
+]);
 
 function FillControls({
   drawing,

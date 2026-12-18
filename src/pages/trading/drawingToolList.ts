@@ -1,5 +1,10 @@
 import {
   ArrowDownRight,
+  ArrowLeftRight,
+  ArrowUpDown,
+  FlipVertical2,
+  Split,
+  TriangleRight,
   ArrowRight,
   ArrowUpRight,
   Circle,
@@ -64,6 +69,9 @@ export const DRAWING_TOOLS = [
     label: "Parallel Channel",
     shortcut: "",
   },
+  { tool: "flattop" as const, icon: TriangleRight, label: "Flat Top/Bottom", shortcut: "" },
+  { tool: "disjoint" as const, icon: Split, label: "Disjoint Channel", shortcut: "" },
+  { tool: "mirror" as const, icon: FlipVertical2, label: "Mirror Channel", shortcut: "" },
   {
     tool: "fibextension" as const,
     icon: Layers3,
@@ -97,6 +105,8 @@ export const DRAWING_TOOLS = [
     label: "Measure",
     shortcut: "Alt+M",
   },
+  { tool: "pricerange" as const, icon: ArrowUpDown, label: "Price Range", shortcut: "" },
+  { tool: "daterange" as const, icon: ArrowLeftRight, label: "Date Range", shortcut: "" },
 ] satisfies Array<{
   tool: DrawingTool;
   icon: LucideIcon;

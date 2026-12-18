@@ -66,6 +66,8 @@ export function TradingPage() {
     removeDrawing,
     clearDrawings,
     undoDrawing,
+    canUndoDrawing,
+    canRedoDrawing,
     redoDrawing,
     activeAccountId,
     account,
@@ -233,6 +235,8 @@ export function TradingPage() {
               onDrawingComplete={() => setDrawingTool("none")}
               onDrawingToolSelect={setDrawingTool}
               onUndoDrawing={undoDrawing}
+              canUndoDrawing={canUndoDrawing}
+              canRedoDrawing={canRedoDrawing}
               onRedoDrawing={redoDrawing}
               magnetMode={chartPrefs.magnetMode}
               stayInDrawingMode={chartPrefs.stayInDrawingMode}

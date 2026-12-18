@@ -24,6 +24,7 @@ export function hitTest(entries: ResolvedEntry[], p: Pt, scale = 1): Hit | null 
 }
 
 function hitEntry(e: ResolvedEntry, p: Pt, tol: Tol): Hit | null {
+  if (e.shape) return hitShape(e, p, tol);
   switch (e.d.type) {
     case "trendline":
       return hitTrendline(e, p, tol);
@@ -51,6 +52,38 @@ function hitEntry(e: ResolvedEntry, p: Pt, tol: Tol): Hit | null {
     default:
       return null;
   }
+}
+
+// Channel/range tools: handles first, then any drawn line, then the filled area.
+function hitShape(e: ResolvedEntry, p: Pt, tol: Tol): Hit | null {
+  const s = e.shape!;
+  for (const h of s.handles) {
+    if (dist(p, h) <= tol.handle) {
+      return {
+        id: e.d.id,
+        region: {
+          kind: "point",
+          timeKey: h.timeKey,
+          priceKey: h.priceKey,
+          ...(h.mirror ? { mirror: true } : {}),
+        },
+      };
+    }
+  }
+  if (s.segments.some((seg) => distToSegment(p, seg.a, seg.b) <= tol.line)) return bodyHit(e);
+  return s.fill && pointInPolygon(p, s.fill) ? bodyHit(e) : null;
+}
+
+function pointInPolygon(p: Pt, poly: readonly Pt[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]!;
+    const b = poly[j]!;
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) {
+      inside = !inside;
+    }
+  }
+  return inside;
 }
 
 function hitVertical(e: ResolvedEntry, p: Pt, tol: Tol): Hit | null {
@@ -102,7 +135,10 @@ function pointHit(
   priceKey: PriceKey | null,
   cursor?: HitCursor,
 ): Hit {
-  return { id: e.d.id, region: { kind: "point", timeKey, priceKey, ...(cursor ? { cursor } : {}) } };
+  return {
+    id: e.d.id,
+    region: { kind: "point", timeKey, priceKey, ...(cursor ? { cursor } : {}) },
+  };
 }
 
 // Position handles: entry / target / stop sit at the box mid-x; the right edge
@@ -191,8 +227,7 @@ function rectCornerHit(e: ResolvedEntry, p: Pt, tol: Tol): Hit | null {
     if (dist(p, c) <= tol.handle) {
       // The cursor follows the on-screen diagonal, not the anchor order: a
       // rectangle drawn bottom-up still shows the right arrow direction.
-      const cursor: HitCursor =
-        (c.x - cx) * (c.y - cy) >= 0 ? "nwse-resize" : "nesw-resize";
+      const cursor: HitCursor = (c.x - cx) * (c.y - cy) >= 0 ? "nwse-resize" : "nesw-resize";
       return pointHit(e, c.timeKey, c.priceKey, cursor);
     }
   }

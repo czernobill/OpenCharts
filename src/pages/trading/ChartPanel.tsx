@@ -225,6 +225,8 @@ export interface ChartPanelProps {
   onDrawingToolSelect?: (t: DrawingTool) => void;
   onUndoDrawing?: () => void;
   onRedoDrawing?: () => void;
+  canUndoDrawing?: boolean;
+  canRedoDrawing?: boolean;
   /** Snap drawing anchors to candle O/H/L/C — off / weak (near) / strong (always). */
   magnetMode?: MagnetMode;
   /** Keep the drawing tool armed after each placement. */
@@ -1115,6 +1117,8 @@ export function ChartPanel({
   onDrawingToolSelect,
   onUndoDrawing,
   onRedoDrawing,
+  canUndoDrawing = false,
+  canRedoDrawing = false,
   magnetMode = "none",
   stayInDrawingMode = false,
   positions,
@@ -2151,7 +2155,14 @@ export function ChartPanel({
       <div ref={containerRef} className="w-full h-full" onContextMenu={handleChartContextMenu} />
 
       {/* Left vertical tool rail (TradingView-style grouped flyouts) */}
-      <DrawingToolRail drawingTool={drawingTool} onDrawingTool={(t) => onDrawingToolSelect?.(t)} />
+      <DrawingToolRail
+        drawingTool={drawingTool}
+        onDrawingTool={(t) => onDrawingToolSelect?.(t)}
+        onUndo={onUndoDrawing}
+        onRedo={onRedoDrawing}
+        canUndo={canUndoDrawing}
+        canRedo={canRedoDrawing}
+      />
     </div>
   );
 }

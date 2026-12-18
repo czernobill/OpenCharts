@@ -38,7 +38,27 @@ export interface ResolvedEntry {
   /** Third anchor (parallel channel offset line). */
   x3?: number | null;
   y3?: number | null;
+  /** Channel/range tools (shapes.ts) resolved to pane pixels. */
+  shape?: ResolvedShape;
   state: EntryState;
+}
+
+export interface ResolvedShape {
+  segments: Array<{
+    a: { x: number; y: number };
+    b: { x: number; y: number };
+    dashed?: boolean;
+    arrow?: boolean;
+  }>;
+  fill: Array<{ x: number; y: number }> | null;
+  handles: Array<{
+    x: number;
+    y: number;
+    timeKey: TimeKey | null;
+    priceKey: PriceKey | null;
+    mirror?: boolean;
+  }>;
+  labels: Array<{ x: number; y: number; text: string; place: "right" | "above" | "below" }>;
 }
 
 /** Account context the position tool needs for $-risk / size readouts. */
@@ -63,6 +83,8 @@ export type HitRegion =
       timeKey: TimeKey | null;
       priceKey: PriceKey | null;
       cursor?: HitCursor;
+      /** Mirror-channel bottom handle: dragging it moves price3 the other way. */
+      mirror?: boolean;
     }
   | { kind: "body" };
 

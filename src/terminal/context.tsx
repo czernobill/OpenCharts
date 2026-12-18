@@ -177,6 +177,8 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
     removeDrawing,
     clearDrawings,
     undo: undoDrawing,
+    canUndo: canUndoDrawing,
+    canRedo: canRedoDrawing,
     redo: redoDrawing,
   } = useChartDrawings(selectedSymbol, timeframe);
 
@@ -488,6 +490,8 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
     removeDrawing,
     clearDrawings,
     undoDrawing,
+    canUndoDrawing,
+    canRedoDrawing,
     redoDrawing,
 
     activeAccountId,

@@ -41,8 +41,19 @@ export function useChartDrawings(symbol: string, timeframe: string) {
   // (needed to capture `before` snapshots for undo without stale closures).
   // Only ever touched from event handlers and async callbacks, never render.
   const drawingsRef = useRef<DrawingLine[]>([]);
-  const undoStackRef = useRef<HistoryOp[]>([]);
-  const redoStackRef = useRef<HistoryOp[]>([]);
+  // Each history step is a group: everything one action changed (deleting or moving
+  // several selected drawings at once) is undone and redone together.
+  const undoStackRef = useRef<HistoryOp[][]>([]);
+  const redoStackRef = useRef<HistoryOp[][]>([]);
+  const openGroupRef = useRef<HistoryOp[] | null>(null);
+  const [history, setHistory] = useState({ canUndo: false, canRedo: false });
+  const syncHistory = useCallback(() => {
+    const next = {
+      canUndo: undoStackRef.current.length > 0,
+      canRedo: redoStackRef.current.length > 0,
+    };
+    setHistory((h) => (h.canUndo === next.canUndo && h.canRedo === next.canRedo ? h : next));
+  }, []);
 
   // Drawings load per symbol and are shared across timeframes (TradingView
   // behavior) — switching TF keeps them in place with no refetch.
@@ -60,6 +71,7 @@ export function useChartDrawings(symbol: string, timeframe: string) {
         undoStackRef.current = [];
         redoStackRef.current = [];
         setLoaded({ symbol, list: sorted, ready: true });
+        setHistory({ canUndo: false, canRedo: false });
       })
       .catch(() => {});
     return () => {
@@ -97,11 +109,25 @@ export function useChartDrawings(symbol: string, timeframe: string) {
     [setDrawings],
   );
 
-  const pushHistory = useCallback((op: HistoryOp) => {
-    undoStackRef.current.push(op);
-    if (undoStackRef.current.length > HISTORY_LIMIT) undoStackRef.current.shift();
-    redoStackRef.current = [];
-  }, []);
+  const pushHistory = useCallback(
+    (op: HistoryOp) => {
+      // Changes made in the same moment (one key press, one click) form one step.
+      if (openGroupRef.current) {
+        openGroupRef.current.push(op);
+        return;
+      }
+      const group = [op];
+      openGroupRef.current = group;
+      queueMicrotask(() => {
+        openGroupRef.current = null;
+      });
+      undoStackRef.current.push(group);
+      if (undoStackRef.current.length > HISTORY_LIMIT) undoStackRef.current.shift();
+      redoStackRef.current = [];
+      syncHistory();
+    },
+    [syncHistory],
+  );
 
   // ── Public mutators (record history) ──
 
@@ -171,18 +197,20 @@ export function useChartDrawings(symbol: string, timeframe: string) {
   );
 
   const undo = useCallback(() => {
-    const op = undoStackRef.current.pop();
-    if (!op) return;
-    revertOp(op);
-    redoStackRef.current.push(op);
-  }, [revertOp]);
+    const group = undoStackRef.current.pop();
+    if (!group) return;
+    for (const op of [...group].reverse()) revertOp(op);
+    redoStackRef.current.push(group);
+    syncHistory();
+  }, [revertOp, syncHistory]);
 
   const redo = useCallback(() => {
-    const op = redoStackRef.current.pop();
-    if (!op) return;
-    replayOp(op);
-    undoStackRef.current.push(op);
-  }, [replayOp]);
+    const group = redoStackRef.current.pop();
+    if (!group) return;
+    for (const op of group) replayOp(op);
+    undoStackRef.current.push(group);
+    syncHistory();
+  }, [replayOp, syncHistory]);
 
   return {
     drawings,
@@ -194,5 +222,7 @@ export function useChartDrawings(symbol: string, timeframe: string) {
     clearDrawings,
     undo,
     redo,
+    canUndo: history.canUndo,
+    canRedo: history.canRedo,
   };
 }

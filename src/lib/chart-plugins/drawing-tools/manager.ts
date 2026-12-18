@@ -9,6 +9,7 @@ import { DrawingsPrimitive } from "./drawings-primitive";
 import { dist, type Pt, snapAngle } from "./geometry";
 import { hitTest } from "./hit-test";
 import { makeResolveCtx, type ResolveCtx, resolveEntry, timeToX, xToTime } from "./resolve";
+import { defaultThirdPoint, historyAction, placeThirdPoint, THREE_POINT_TOOLS } from "./shapes";
 import type { DataPoint, DrawingCallbacks, Hit, ResolvedEntry } from "./types";
 
 // Releasing the pointer farther than this from the first anchor commits the
@@ -58,6 +59,9 @@ function asOhlc(bar: object): OhlcBar | null {
 /** Minimal cross-input event surface shared by mouse and touch paths. */
 interface TakeoverEvt {
   shiftKey: boolean;
+  /** Ctrl (Cmd on Mac) adds to / removes from the selection, like Shift. */
+  ctrlKey?: boolean;
+  metaKey?: boolean;
   preventDefault: () => void;
   stopPropagation: () => void;
 }
@@ -103,6 +107,8 @@ interface DragState {
 
 interface PlacingState {
   p1: DataPoint;
+  /** Second point of a three-point tool, once placed; the next click sets the third. */
+  p2?: DataPoint;
   startX: number;
   startY: number;
 }
@@ -292,8 +298,12 @@ export class DrawingToolsManager {
 
   // Build a drawing, then merge the user's saved style default for its type
   // (the measure gesture keeps its fixed look).
-  private makeNew(tool: DrawingTool, p1: DataPoint, p2: DataPoint): DrawingLine {
-    const d = this.buildNew(tool, p1, p2);
+  private makeNew(tool: DrawingTool, p1: DataPoint, p2: DataPoint, p3?: DataPoint): DrawingLine {
+    const built = this.buildNew(tool, p1, p2);
+    const d =
+      p3 && THREE_POINT_TOOLS.has(tool)
+        ? { ...built, ...placeThirdPoint(tool, p1, p2, p3) }
+        : built;
     if (tool === "measure") return d;
     const def = this.styleDefaults[d.type];
     return def ? { ...d, ...definedOnly(def) } : d;
@@ -321,6 +331,9 @@ export class DrawingToolsManager {
       return { ...two, type: "channel", time3: p1.time, price3: 2 * p1.price - p2.price };
     }
     if (tool === "text") return { ...two, type: "text", text: "Text" };
+    if (THREE_POINT_TOOLS.has(tool)) {
+      return { ...two, type: tool as DrawingType, ...defaultThirdPoint(tool, p1, p2) };
+    }
     return { ...two, type: tool as DrawingType };
   }
 
@@ -489,20 +502,14 @@ export class DrawingToolsManager {
   };
 
   /** Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y redo. */
+  // By printed letter, not key position: on German keyboards Z and Y are swapped.
   private handleHistoryShortcut(e: KeyboardEvent): boolean {
-    if (!e.ctrlKey && !e.metaKey) return false;
-    if (e.code === "KeyZ") {
-      e.preventDefault();
-      if (e.shiftKey) this.cb.onRedo?.();
-      else this.cb.onUndo?.();
-      return true;
-    }
-    if (e.code === "KeyY") {
-      e.preventDefault();
-      this.cb.onRedo?.();
-      return true;
-    }
-    return false;
+    const action = historyAction(e);
+    if (!action) return false;
+    e.preventDefault();
+    if (action === "undo") this.cb.onUndo?.();
+    else this.cb.onRedo?.();
+    return true;
   }
 
   /** Alt+T/H/F/R arms the matching drawing tool. */
@@ -585,7 +592,8 @@ export class DrawingToolsManager {
       const origin = this.drawings.find((d) => d.id === id);
       const entry = entries.find((en) => en.d.id === id);
       if (!origin || !entry || origin.locked) continue;
-      const u = this.shiftDrawing(origin, entry, dx, dy);
+      // Left/right moves whole bars (dx = bar count); up/down moves pixels.
+      const u = dx !== 0 ? this.shiftByBars(origin, dx) : this.shiftDrawing(origin, entry, 0, dy);
       if (u) updates.push(u);
     }
     if (updates.length === 0) return;
@@ -593,6 +601,34 @@ export class DrawingToolsManager {
     this.drawings = this.drawings.map((d) => byId.get(d.id) ?? d);
     this.primitive.setDrawings(this.drawings);
     for (const u of updates) this.cb.onUpdate({ ...u });
+  }
+
+  private shiftByBars(d: DrawingLine, bars: number): DrawingLine | null {
+    if (d.time == null) return null; // e.g. a horizontal line has no time to move
+    const out: DrawingLine = { ...d, time: this.barsFrom(d.time, bars) };
+    if (d.time2 != null) out.time2 = this.barsFrom(d.time2, bars);
+    if (d.time3 != null) out.time3 = this.barsFrom(d.time3, bars);
+    return out;
+  }
+
+  /** The time `bars` bars away from `time` on the loaded series (gaps such as weekends skipped). */
+  private barsFrom(time: number, bars: number): number {
+    const data = this.series.data();
+    if (data.length === 0) return time + bars * this.intervalSec;
+    let lo = 0;
+    let hi = data.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if ((data[mid]!.time as number) < time) lo = mid + 1;
+      else hi = mid;
+    }
+    const exact = lo < data.length && (data[lo]!.time as number) === time;
+    if (!exact) return time + bars * this.intervalSec;
+    const target = lo + bars;
+    const last = data.length - 1;
+    if (target > last) return (data[last]!.time as number) + (target - last) * this.intervalSec;
+    if (target < 0) return (data[0]!.time as number) + target * this.intervalSec;
+    return data[target]!.time as number;
   }
 
   private handleEscape(): void {
@@ -620,7 +656,13 @@ export class DrawingToolsManager {
       return;
     }
     if (this.placing) {
-      this.commitPlacement(this.placing.p1, pt);
+      if (THREE_POINT_TOOLS.has(this.tool) && !this.placing.p2) {
+        this.placing.p2 = pt;
+        this.primitive.setPreview(this.makeNew(this.tool, this.placing.p1, pt));
+        return;
+      }
+      if (this.placing.p2) this.commitPlacement(this.placing.p1, this.placing.p2, pt);
+      else this.commitPlacement(this.placing.p1, pt);
       return;
     }
     this.placing = { p1: pt, startX: pos.x, startY: pos.y };
@@ -628,12 +670,12 @@ export class DrawingToolsManager {
   }
 
   // Branches the measure tool (a throwaway readout) away from the persist path.
-  private commitPlacement(p1: DataPoint, p2: DataPoint): void {
+  private commitPlacement(p1: DataPoint, p2: DataPoint, p3?: DataPoint): void {
     if (this.tool === "measure") {
       this.finishMeasure(p1, p2);
       return;
     }
-    this.commitDrawing(this.makeNew(this.tool, p1, p2));
+    this.commitDrawing(this.makeNew(this.tool, p1, p2, p3));
   }
 
   private finishMeasure(p1: DataPoint, p2: DataPoint): void {
@@ -663,7 +705,10 @@ export class DrawingToolsManager {
   private placingMove(pos: Pt, shiftKey: boolean): void {
     const pt = this.pointFor(pos, shiftKey, this.placementAnchorPx());
     if (!pt || !this.placing) return;
-    this.primitive.setPreview(this.makeNew(this.tool, this.placing.p1, pt));
+    const { p1, p2 } = this.placing;
+    this.primitive.setPreview(
+      p2 ? this.makeNew(this.tool, p1, p2, pt) : this.makeNew(this.tool, p1, pt),
+    );
   }
 
   private maybeCommitPlacement(pos: Pt | null, shiftKey: boolean): void {
@@ -672,7 +717,13 @@ export class DrawingToolsManager {
       return;
     }
     const pt = this.pointFor(pos, shiftKey, this.placementAnchorPx());
-    if (pt) this.commitPlacement(placing.p1, pt);
+    if (!pt) return;
+    if (THREE_POINT_TOOLS.has(this.tool)) {
+      // Press-drag-release sets the line; a further click sets the third point.
+      if (!placing.p2) placing.p2 = pt;
+      return;
+    }
+    this.commitPlacement(placing.p1, pt);
   }
 
   private commitDrawing(d: DrawingLine): void {
@@ -698,13 +749,14 @@ export class DrawingToolsManager {
   private selectionStart(pos: Pt, e: TakeoverEvt, isTouch: boolean): Hit | null {
     const entries = this.resolveAll();
     const hit = hitTest(entries, pos, isTouch ? TOUCH_HIT_SCALE : 1);
+    const multi = e.shiftKey || Boolean(e.ctrlKey) || Boolean(e.metaKey);
     if (!hit) {
-      if (!e.shiftKey) this.select([]);
+      if (!multi) this.select([]);
       return null;
     }
     e.preventDefault();
     e.stopPropagation();
-    if (e.shiftKey) {
+    if (multi) {
       this.toggleSelection(hit.id);
       return hit;
     }
@@ -786,9 +838,17 @@ export class DrawingToolsManager {
     const pt = this.pointFor(pos, shiftKey, this.dragAnchorPx(drag));
     if (!pt) return null;
     const updated: DrawingLine = { ...drag.origin };
-    const { timeKey, priceKey } = drag.hit.region;
+    const { timeKey, priceKey, mirror } = drag.hit.region;
+    if (mirror) {
+      updated.price3 = 2 * drag.origin.price - pt.price;
+      return updated;
+    }
     if (timeKey) updated[timeKey] = pt.time;
     if (priceKey) updated[priceKey] = pt.price;
+    // Moving the mirror channel's start keeps its width.
+    if (drag.origin.type === "mirror" && priceKey === "price" && drag.origin.price3 != null) {
+      updated.price3 = drag.origin.price3 + (pt.price - drag.origin.price);
+    }
     return updated;
   }
 
@@ -809,7 +869,9 @@ export class DrawingToolsManager {
       return p ? { ...origin, time: p.time } : null;
     }
     if (origin.type === "position") return this.shiftPosition(origin, entry, dx, dy);
-    if (origin.type === "channel") return this.shiftChannel(origin, entry, dx, dy);
+    if (origin.type === "channel" || THREE_POINT_TOOLS.has(origin.type)) {
+      return this.shiftChannel(origin, entry, dx, dy);
+    }
     const p1 = this.shiftPoint(entry.x1, entry.y1, dx, dy);
     const p2 = this.shiftPoint(entry.x2, entry.y2, dx, dy);
     if (!p1 || !p2) return null;
@@ -825,7 +887,7 @@ export class DrawingToolsManager {
   ): DrawingLine | null {
     const p1 = this.shiftPoint(entry.x1, entry.y1, dx, dy);
     const p2 = this.shiftPoint(entry.x2, entry.y2, dx, dy);
-    const p3 = this.shiftPoint(entry.x1, entry.y3 ?? entry.y1, dx, dy);
+    const p3 = this.shiftPoint(entry.x3 ?? entry.x1, entry.y3 ?? entry.y1, dx, dy);
     if (!p1 || !p2 || !p3) return null;
     return {
       ...origin,
@@ -996,7 +1058,11 @@ export class DrawingToolsManager {
       this.primitive.setHovered(id);
     }
     this.applyCursor(
-      hit ? (hit.region.kind === "point" && hit.region.cursor ? hit.region.cursor : "pointer") : null,
+      hit
+        ? hit.region.kind === "point" && hit.region.cursor
+          ? hit.region.cursor
+          : "pointer"
+        : null,
     );
   }
 

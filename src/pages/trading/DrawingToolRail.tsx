@@ -1,5 +1,12 @@
 import {
   ArrowDownRight,
+  ArrowLeftRight,
+  ArrowUpDown,
+  FlipVertical2,
+  Redo2,
+  Split,
+  TriangleRight,
+  Undo2,
   ArrowRight,
   ArrowUpRight,
   Circle,
@@ -52,6 +59,9 @@ const GROUPS: ToolGroup[] = [
       { tool: "horizontal", icon: Minus, label: "Horizontal Line" },
       { tool: "vertical", icon: MoveVertical, label: "Vertical Line" },
       { tool: "channel", icon: Equal, label: "Parallel Channel" },
+      { tool: "flattop", icon: TriangleRight, label: "Flat Top/Bottom" },
+      { tool: "disjoint", icon: Split, label: "Disjoint Channel" },
+      { tool: "mirror", icon: FlipVertical2, label: "Mirror Channel" },
     ],
   },
   {
@@ -82,6 +92,8 @@ const GROUPS: ToolGroup[] = [
       { tool: "long-position", icon: ArrowUpRight, label: "Long Position" },
       { tool: "short-position", icon: ArrowDownRight, label: "Short Position" },
       { tool: "measure", icon: Ruler, label: "Measure" },
+      { tool: "pricerange", icon: ArrowUpDown, label: "Price Range" },
+      { tool: "daterange", icon: ArrowLeftRight, label: "Date Range" },
     ],
   },
   { id: "text", icon: Type, label: "Text", tools: [{ tool: "text", icon: Type, label: "Text" }] },
@@ -91,20 +103,24 @@ function RailButton({
   icon: Icon,
   title,
   active,
+  disabled,
   onClick,
 }: {
   icon: LucideIcon;
   title: string;
   active?: boolean;
+  disabled?: boolean;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
       title={title}
+      aria-label={title}
+      disabled={disabled}
       onClick={onClick}
       className={cn(
-        "p-1.5 rounded hover:bg-secondary",
+        "p-1.5 rounded hover:bg-secondary disabled:opacity-30 disabled:hover:bg-transparent",
         active ? "bg-primary/20 text-primary" : "text-muted-foreground",
       )}
     >
@@ -156,9 +172,17 @@ function RailGroup({
 export function DrawingToolRail({
   drawingTool,
   onDrawingTool,
+  onUndo,
+  onRedo,
+  canUndo = false,
+  canRedo = false,
 }: {
   drawingTool: DrawingTool;
   onDrawingTool: (t: DrawingTool) => void;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
 }) {
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [hidden, setHidden] = useState(false);
@@ -231,6 +255,13 @@ export function DrawingToolRail({
           onSelect={select}
         />
       ))}
+      <div className="my-0.5 w-full border-t border-border/50" />
+      {onUndo && (
+        <RailButton icon={Undo2} title="Undo (Ctrl+Z)" disabled={!canUndo} onClick={onUndo} />
+      )}
+      {onRedo && (
+        <RailButton icon={Redo2} title="Redo (Ctrl+Y)" disabled={!canRedo} onClick={onRedo} />
+      )}
       <div className="my-0.5 w-full border-t border-border/50" />
       <RailButton icon={EyeOff} title="Hide toolbar" onClick={hide} />
     </div>

@@ -1,6 +1,13 @@
 import type { IChartApi, ISeriesApi, Logical, SeriesOptionsMap, Time } from "lightweight-charts";
 import type { DrawingLine } from "../../../pages/trading/constants";
-import type { EntryState, ResolvedEntry, ResolvedFibLevel } from "./types";
+import { isShape, shapeGeometry, shapeLabels, THREE_POINT_TOOLS } from "./shapes";
+import type {
+  DataPoint,
+  EntryState,
+  ResolvedEntry,
+  ResolvedFibLevel,
+  ResolvedShape,
+} from "./types";
 
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1] as const;
 export const FIB_EXT_LEVELS = [0, 0.618, 1, 1.618, 2.618] as const;
@@ -145,7 +152,52 @@ export function resolveEntry(d: DrawingLine, ctx: ResolveCtx, state: EntryState)
     entry.x3 = d.time3 != null ? timeToX(ctx, d.time3) : null;
     entry.y3 = d.price3 != null ? ctx.series.priceToCoordinate(d.price3) : null;
   }
+  if (isShape(d.type)) {
+    if (THREE_POINT_TOOLS.has(d.type)) {
+      entry.x3 = timeToX(ctx, d.time3 ?? d.time ?? 0);
+      entry.y3 = d.price3 != null ? ctx.series.priceToCoordinate(d.price3) : null;
+    }
+    entry.shape = resolveShape(d, ctx);
+  }
   return entry;
+}
+
+function resolveShape(d: DrawingLine, ctx: ResolveCtx): ResolvedShape | undefined {
+  const g = shapeGeometry(d);
+  if (!g) return undefined;
+  const px = (p: DataPoint) => {
+    const x = timeToX(ctx, p.time);
+    const y = ctx.series.priceToCoordinate(p.price);
+    return x === null || y === null ? null : { x, y };
+  };
+  const segments: ResolvedShape["segments"] = [];
+  for (const s of g.segments) {
+    const a = px(s.a);
+    const b = px(s.b);
+    if (a && b) segments.push({ a, b, dashed: s.dashed, arrow: s.arrow });
+  }
+  const fillPts = g.fill?.map(px) ?? null;
+  const fill =
+    fillPts && fillPts.every(Boolean) ? (fillPts as Array<{ x: number; y: number }>) : null;
+  const handles: ResolvedShape["handles"] = [];
+  for (const h of g.handles) {
+    const at = px(h.at);
+    if (at) handles.push({ ...at, timeKey: h.timeKey, priceKey: h.priceKey, mirror: h.mirror });
+  }
+  const fmt = (p: number) => ctx.series.priceFormatter().format(p);
+  const labels: ResolvedShape["labels"] = [];
+  for (const l of shapeLabels(d, fmt, (a, b) => barsBetween(ctx, a, b))) {
+    const at = px(l.at);
+    if (at) labels.push({ ...at, text: l.text, place: l.place });
+  }
+  return { segments, fill, handles, labels };
+}
+
+/** Bars of the loaded series from t1 to t2 (both sorted ascending, seconds). */
+function barsBetween(ctx: ResolveCtx, t1: number, t2: number): number {
+  const data = ctx.data;
+  if (data.length === 0) return 0;
+  return Math.max(0, lowerBound(data, t2 + 1) - lowerBound(data, t1) - 1);
 }
 
 // Δprice / % / bar-count readout shown while drawing or selected (TV-style).
