@@ -1,39 +1,25 @@
 import {
   Activity,
   AlignCenter,
-  ArrowDownRight,
-  ArrowRight,
   ArrowUpDown,
-  ArrowUpRight,
   BarChart3,
   CalendarDays,
   ChevronDown,
-  Circle,
   Clock,
   Crosshair,
-  Equal,
   Info,
+  Keyboard,
   Layers,
-  Layers3,
   type LucideIcon,
   Magnet,
   Maximize2,
-  Minus,
-  MoveUpRight,
-  MoveVertical,
   Newspaper,
   Pencil,
   Repeat,
-  Ruler,
   Search,
   SlidersHorizontal,
-  Spline,
-  Square,
   Star,
   Trash2,
-  TrendingUp,
-  Triangle,
-  Type,
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -52,6 +38,9 @@ import { isHyperliquidMode } from "../../hyperliquid/ui/mode.ts";
 import { getAdapter, hasAdapter, isReadOnly } from "../../adapter/registry.ts";
 import { IndicatorParamsEditor } from "./IndicatorParamsEditor.tsx";
 import { IndicatorsEyeButton } from "./IndicatorsEyeButton.tsx";
+import { DRAWING_TOOLS } from "./drawingToolList.ts";
+import { ShortcutsDialog } from "./ShortcutsDialog.tsx";
+import { formatCombo, useDrawingShortcuts } from "../../terminal/drawingShortcuts.ts";
 import { useDismiss } from "../../hooks/useDismiss.ts";
 import { ChartViewControls } from "./ChartViewControls.tsx";
 import { ReplayHUD } from "./ReplayHUD.tsx";
@@ -266,7 +255,9 @@ export function ChartToolbar({
                   >
                     <span className="font-medium">{s.name}</span>
                     {s.displayName && s.displayName !== s.name && (
-                      <span className="text-xs text-muted-foreground ml-2 mr-auto">{s.displayName}</span>
+                      <span className="text-xs text-muted-foreground ml-2 mr-auto">
+                        {s.displayName}
+                      </span>
                     )}
                     <span className="text-muted-foreground text-xs">{s.category}</span>
                   </button>
@@ -301,23 +292,25 @@ export function ChartToolbar({
 
       {/* Timeframe Selector — locked to 1m while a replay session is active */}
       <div className="flex items-center gap-0.5 ml-1 shrink-0">
-        {visibleTimeframes(hasAdapter() ? getAdapter().marketData.timeframes : undefined).map((tf) => (
-          <button
-            key={tf}
-            onClick={() => onTimeframeChange(tf)}
-            disabled={isReplaying}
-            title={isReplaying ? "Timeframe is fixed to 1m during replay" : undefined}
-            className={cn(
-              "px-2 py-1 rounded-md text-xs font-medium transition-all",
-              tf === timeframe
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "hover:bg-secondary/80 text-muted-foreground hover:text-foreground",
-              isReplaying && "opacity-40 cursor-default",
-            )}
-          >
-            {tf}
-          </button>
-        ))}
+        {visibleTimeframes(hasAdapter() ? getAdapter().marketData.timeframes : undefined).map(
+          (tf) => (
+            <button
+              key={tf}
+              onClick={() => onTimeframeChange(tf)}
+              disabled={isReplaying}
+              title={isReplaying ? "Timeframe is fixed to 1m during replay" : undefined}
+              className={cn(
+                "px-2 py-1 rounded-md text-xs font-medium transition-all",
+                tf === timeframe
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : "hover:bg-secondary/80 text-muted-foreground hover:text-foreground",
+                isReplaying && "opacity-40 cursor-default",
+              )}
+            >
+              {tf}
+            </button>
+          ),
+        )}
       </div>
 
       {/* Session replay controls — disabled until the feature is QA'd */}
@@ -361,21 +354,21 @@ export function ChartToolbar({
             <div className="absolute top-full left-0 z-50 mt-1 w-64 bg-card border border-border rounded-lg shadow-xl p-2 space-y-0.5">
               {INDICATOR_REGISTRY.map((ind) => (
                 <div key={ind.type}>
-                <button
-                  onClick={() => onToggleIndicator(ind.type)}
-                  className={cn(
-                    "w-full flex items-center gap-2 px-2 py-1.5 rounded text-sm hover:bg-secondary text-left",
-                    activeIndicators.includes(ind.type) && "bg-secondary",
-                  )}
-                >
-                  <span
-                    className="w-2 h-2 rounded-full shrink-0"
-                    style={{ backgroundColor: ind.color }}
-                  />
-                  <span className="flex-1">{ind.label}</span>
-                  <span className="text-[10px] text-muted-foreground">{ind.pane}</span>
-                </button>
-                {activeIndicators.includes(ind.type) && <IndicatorParamsEditor type={ind.type} />}
+                  <button
+                    onClick={() => onToggleIndicator(ind.type)}
+                    className={cn(
+                      "w-full flex items-center gap-2 px-2 py-1.5 rounded text-sm hover:bg-secondary text-left",
+                      activeIndicators.includes(ind.type) && "bg-secondary",
+                    )}
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: ind.color }}
+                    />
+                    <span className="flex-1">{ind.label}</span>
+                    <span className="text-[10px] text-muted-foreground">{ind.pane}</span>
+                  </button>
+                  {activeIndicators.includes(ind.type) && <IndicatorParamsEditor type={ind.type} />}
                 </div>
               ))}
             </div>
@@ -561,25 +554,6 @@ function PluginsDropdown({
   );
 }
 
-const DRAWING_TOOLS = [
-  { tool: "horizontal" as const, icon: Minus, label: "Horizontal Line", shortcut: "Alt+H" },
-  { tool: "trendline" as const, icon: TrendingUp, label: "Trendline", shortcut: "Alt+T" },
-  { tool: "fibonacci" as const, icon: Layers, label: "Fibonacci", shortcut: "Alt+F" },
-  { tool: "rectangle" as const, icon: Square, label: "Rectangle", shortcut: "Alt+R" },
-  { tool: "ray" as const, icon: MoveUpRight, label: "Ray", shortcut: "" },
-  { tool: "extended" as const, icon: Spline, label: "Extended Line", shortcut: "" },
-  { tool: "vertical" as const, icon: MoveVertical, label: "Vertical Line", shortcut: "" },
-  { tool: "channel" as const, icon: Equal, label: "Parallel Channel", shortcut: "" },
-  { tool: "fibextension" as const, icon: Layers3, label: "Fib Extension", shortcut: "" },
-  { tool: "ellipse" as const, icon: Circle, label: "Ellipse", shortcut: "" },
-  { tool: "arrow" as const, icon: ArrowRight, label: "Arrow", shortcut: "" },
-  { tool: "triangle" as const, icon: Triangle, label: "Triangle", shortcut: "" },
-  { tool: "text" as const, icon: Type, label: "Text", shortcut: "" },
-  { tool: "long-position" as const, icon: ArrowUpRight, label: "Long Position", shortcut: "" },
-  { tool: "short-position" as const, icon: ArrowDownRight, label: "Short Position", shortcut: "" },
-  { tool: "measure" as const, icon: Ruler, label: "Measure", shortcut: "Alt+M" },
-] satisfies Array<{ tool: DrawingTool; icon: LucideIcon; label: string; shortcut: string }>;
-
 function DrawingOptionToggle({
   icon: Icon,
   label,
@@ -642,6 +616,8 @@ function DrawingToolsDropdown({
   }, [open]);
 
   const isActive = drawingTool !== "none";
+  const shortcuts = useDrawingShortcuts();
+  const [editingShortcuts, setEditingShortcuts] = useState(false);
 
   const handleSelect = (t: DrawingTool) => {
     onDrawingTool(drawingTool === t ? "none" : t);
@@ -679,7 +655,9 @@ function DrawingToolsDropdown({
             >
               <Icon className="h-3.5 w-3.5 shrink-0" />
               <span className="flex-1">{label}</span>
-              <span className="text-[10px] text-muted-foreground/60">{shortcut}</span>
+              <span className="text-[10px] text-muted-foreground/60">
+                {shortcuts[tool] ? formatCombo(shortcuts[tool]) : shortcut}
+              </span>
             </button>
           ))}
 
@@ -702,6 +680,17 @@ function DrawingToolsDropdown({
             enabled={stayInDrawingMode}
             onToggle={onToggleStayInDrawingMode}
           />
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              setEditingShortcuts(true);
+            }}
+            className="w-full flex items-center gap-2.5 px-3 py-1.5 text-sm hover:bg-secondary text-muted-foreground text-left"
+          >
+            <Keyboard className="h-3.5 w-3.5 shrink-0" />
+            Keyboard shortcuts…
+          </button>
 
           {drawings.length > 0 && (
             <>
@@ -717,6 +706,7 @@ function DrawingToolsDropdown({
           )}
         </div>
       )}
+      {editingShortcuts && <ShortcutsDialog onClose={() => setEditingShortcuts(false)} />}
     </div>
   );
 }

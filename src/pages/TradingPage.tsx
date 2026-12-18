@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { MobileAccountBar, MobileTradingPanel } from "../components/MobileTradingPanel.tsx";
+import { useDrawingShortcutKeys } from "../terminal/drawingShortcuts.ts";
 import { NewsFeed as MarketNewsFeed } from "../components/TradingPowerFeatures.tsx";
 import { TradingViewTechnicalAnalysis } from "../components/TradingViewWidgets.tsx";
 import type { IndicatorType } from "../lib/indicators.ts";
@@ -158,9 +159,10 @@ export function TradingPage() {
     [activeIndicators, toggleIndicator],
   );
   const ticks = useTradingStore((s) => s.ticks);
+  // User-defined keys (h, v, a, t, p by default) arm a drawing tool.
+  useDrawingShortcutKeys(drawingTool, setDrawingTool);
 
   return (
-
     <div className="flex flex-col h-full overflow-hidden">
       {/* ── Mobile Account Bar (small screens only) ────── */}
       <div className="md:hidden">
@@ -203,7 +205,9 @@ export function TradingPage() {
         onCycleMagnet={cycleMagnetMode}
         stayInDrawingMode={chartPrefs.stayInDrawingMode}
         onToggleStayInDrawingMode={() =>
-          updateChartPreferences({ stayInDrawingMode: !chartPrefs.stayInDrawingMode })
+          updateChartPreferences({
+            stayInDrawingMode: !chartPrefs.stayInDrawingMode,
+          })
         }
       />
 
@@ -263,35 +267,35 @@ export function TradingPage() {
 
           {/* ── Resize Handle and Bottom Panel: trading only ── */}
           {!readOnly && (
-          <>
-          <div
-            onMouseDown={handleResizeStart}
-            onTouchStart={handleResizeStart}
-            className="hidden md:flex h-1.5 cursor-row-resize items-center justify-center hover:bg-primary/20 active:bg-primary/30 transition-colors group border-t border-border bg-secondary/40 touch-none"
-          >
-            <div className="w-8 h-0.5 rounded-full bg-border group-hover:bg-primary/50 transition-colors" />
-          </div>
+            <>
+              <div
+                onMouseDown={handleResizeStart}
+                onTouchStart={handleResizeStart}
+                className="hidden md:flex h-1.5 cursor-row-resize items-center justify-center hover:bg-primary/20 active:bg-primary/30 transition-colors group border-t border-border bg-secondary/40 touch-none"
+              >
+                <div className="w-8 h-0.5 rounded-full bg-border group-hover:bg-primary/50 transition-colors" />
+              </div>
 
-          {/* Bottom Panel (Positions / Orders / Journal / Calendar / News) */}
-          <BottomPanel
-            tab={bottomTab}
-            onTabChange={setBottomTab}
-            positions={positions}
-            orders={orders}
-            accountId={activeAccountId}
-            onModifyPosition={setModifyingPosition}
-            onModifyOrder={setModifyingOrder}
-            onSelectPositionSymbol={setSelectedSymbol}
-            onSelectOrderSymbol={setSelectedSymbol}
-            height={bottomPanelHeight}
-            isFeedConnected={isFeedConnected}
-            journalEntries={journalEntries}
-            journalLoading={journalLoading}
-            onCreateJournal={createJournal}
-            onUpdateJournal={updateJournal}
-            onDeleteJournal={deleteJournal}
-          />
-          </>
+              {/* Bottom Panel (Positions / Orders / Journal / Calendar / News) */}
+              <BottomPanel
+                tab={bottomTab}
+                onTabChange={setBottomTab}
+                positions={positions}
+                orders={orders}
+                accountId={activeAccountId}
+                onModifyPosition={setModifyingPosition}
+                onModifyOrder={setModifyingOrder}
+                onSelectPositionSymbol={setSelectedSymbol}
+                onSelectOrderSymbol={setSelectedSymbol}
+                height={bottomPanelHeight}
+                isFeedConnected={isFeedConnected}
+                journalEntries={journalEntries}
+                journalLoading={journalLoading}
+                onCreateJournal={createJournal}
+                onUpdateJournal={updateJournal}
+                onDeleteJournal={deleteJournal}
+              />
+            </>
           )}
         </div>
 
@@ -397,8 +401,6 @@ export function TradingPage() {
           </div>
         )}
       </div>
-
     </div>
   );
 }
-
